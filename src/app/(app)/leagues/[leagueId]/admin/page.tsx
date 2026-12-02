@@ -217,10 +217,12 @@ export default async function LeagueAdminDashboardPage({ params }: PageProps) {
                   leagueId={leagueId}
                   ceilingUsd={league.commentaryWeeklyCeilingUsd.toString()}
                 />
-                <WriteHeldCommentaryButton
-                  leagueId={leagueId}
-                  commentaryDebug={league.commentaryDebug}
-                />
+                {weekNumber != null && (
+                  <WriteHeldCommentaryButton
+                    leagueId={leagueId}
+                    commentaryDebug={league.commentaryDebug}
+                  />
+                )}
               </Stack>
             ) : null}
             <HeldCommentaryNote sentences={heldSentences} />

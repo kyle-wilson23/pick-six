@@ -31,6 +31,11 @@ describe("league admin held note", () => {
       /key=\{`\$\{leagueId\}-commentary-debug`\}[\s\S]*commentaryDebug=\{league\.commentaryDebug\}/,
     );
     expect(weekly).toContain("key={`${leagueId}-commentary-ceiling`}");
+    expect(weekly).toMatch(/\{access\.isSuperuser \? \([\s\S]*<WriteHeldCommentaryButton/);
+    expect(weekly).toMatch(
+      /\{weekNumber != null && \(\s*<WriteHeldCommentaryButton[\s\S]*?commentaryDebug=\{league\.commentaryDebug\}/,
+    );
+    expect(withoutSuperuserBranch).not.toContain("WriteHeldCommentaryButton");
     expect(withoutSuperuserBranch).not.toContain("CommentaryDebugSwitch");
     expect(withoutSuperuserBranch).toContain("HeldCommentaryNote");
     expect(withoutSuperuserBranch).toContain("sentences={heldSentences}");

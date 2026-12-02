@@ -45,8 +45,18 @@ export async function POST(
       viewerUserId: session.user.id,
     });
     if (!written.ok) {
+      if (written.code === "NO_ACTIVE_WEEK") {
+        return NextResponse.json(
+          { error: { code: "NO_ACTIVE_WEEK", message: "No active week for the note" } },
+          { status: 409 },
+        );
+      }
+      const message =
+        written.stopReason != null && written.stopReason.trim() !== ""
+          ? written.stopReason
+          : "Note was not stored";
       return NextResponse.json(
-        { error: { code: "NO_ACTIVE_WEEK", message: "No active week for the note" } },
+        { error: { code: "NOT_STORED", message } },
         { status: 409 },
       );
     }

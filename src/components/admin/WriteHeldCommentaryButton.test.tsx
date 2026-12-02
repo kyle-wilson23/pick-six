@@ -56,4 +56,79 @@ describe("WriteHeldCommentaryButton", () => {
     });
     expect(fetchMock).toHaveBeenCalledOnce();
   });
+
+  it("shows the alert and does not refresh when the write is rejected", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: false,
+        json: async () => ({ error: { message: "No active week for the note" } }),
+      })),
+    );
+
+    renderButton();
+    fireEvent.click(screen.getByRole("button", { name: "Write the held note" }));
+
+    expect(await screen.findByRole("alert")).toHaveProperty(
+      "textContent",
+      "No active week for the note",
+    );
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("shows the stop reason when the response is ok but the note was not stored", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: true,
+        json: async () => ({ status: "STOPPED", stopReason: "gateway down" }),
+      })),
+    );
+
+    renderButton();
+    fireEvent.click(screen.getByRole("button", { name: "Write the held note" }));
+
+    expect(await screen.findByRole("alert")).toHaveProperty("textContent", "gateway down");
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("shows a request failure when fetch throws", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new Error("network");
+      }),
+    );
+
+    renderButton();
+    fireEvent.click(screen.getByRole("button", { name: "Write the held note" }));
+
+    expect(await screen.findByRole("alert")).toHaveProperty("textContent", "Request failed");
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("posts once when the button is clicked twice before it disables", async () => {
+    let resolveFetch: (value: { ok: boolean; json: () => Promise<unknown> }) => void = () => {};
+    const fetchMock = vi.fn(
+      () =>
+        new Promise<{ ok: boolean; json: () => Promise<unknown> }>((resolve) => {
+          resolveFetch = resolve;
+        }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderButton();
+    const button = screen.getByRole("button", { name: "Write the held note" });
+    fireEvent.click(button);
+    fireEvent.click(button);
+
+    expect(fetchMock).toHaveBeenCalledOnce();
+    resolveFetch({
+      ok: true,
+      json: async () => ({ status: "COMPLETED", sentences: ["A line."] }),
+    });
+    await waitFor(() => {
+      expect(refresh).toHaveBeenCalledOnce();
+    });
+  });
 });

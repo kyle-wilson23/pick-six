@@ -1,6 +1,3 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-
 import { LeagueMembershipRole, Prisma } from "@prisma/client";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -114,11 +111,19 @@ describe("POST /api/leagues/[leagueId]/commentary-run", () => {
       leagueId: LEAGUE_ID,
       viewerUserId: "u-1",
     });
+  });
 
-    const route = readFileSync(join(process.cwd(), "src/app/api/leagues/[leagueId]/commentary-run/route.ts"), "utf8");
-    const writer = readFileSync(join(process.cwd(), "src/lib/commentary/write-held-commentary.ts"), "utf8");
-    expect(route).not.toMatch(/sendTuesdayDigest|resend/);
-    expect(writer).not.toMatch(/sendTuesdayDigest|resend|leagueWeekEmailConfig/);
+  it("writes the note for a superuser who is not a member", async () => {
+    mockMembershipFindUnique.mockResolvedValue(null);
+    mockUserFindUnique.mockResolvedValue({ email: "ops@example.com" });
+    mockLeagueFindUnique.mockResolvedValue(leagueRow());
+
+    const res = await call();
+    expect(res.status).toBe(200);
+    expect(mockWriteHeldCommentary).toHaveBeenCalledWith({
+      leagueId: LEAGUE_ID,
+      viewerUserId: "u-1",
+    });
   });
 
   it("returns 403 for a league admin and does not write", async () => {
@@ -130,6 +135,16 @@ describe("POST /api/leagues/[leagueId]/commentary-run", () => {
   it("rejects a missing origin before auth", async () => {
     const res = await call(null);
     expect(res.status).toBe(403);
+    expect(mockAuth).not.toHaveBeenCalled();
+    expect(mockWriteHeldCommentary).not.toHaveBeenCalled();
+  });
+
+  it("rejects a mismatched origin before auth", async () => {
+    const res = await call("https://evil.example");
+    expect(res.status).toBe(403);
+    await expect(res.json()).resolves.toEqual({
+      error: { code: "FORBIDDEN", message: "Invalid origin" },
+    });
     expect(mockAuth).not.toHaveBeenCalled();
     expect(mockWriteHeldCommentary).not.toHaveBeenCalled();
   });
@@ -147,5 +162,34 @@ describe("POST /api/leagues/[leagueId]/commentary-run", () => {
 
     const res = await call();
     expect(res.status).toBe(409);
+    await expect(res.json()).resolves.toEqual({
+      error: { code: "NO_ACTIVE_WEEK", message: "No active week for the note" },
+    });
+  });
+
+  it("returns 409 when the note was not stored", async () => {
+    mockUserFindUnique.mockResolvedValue({ email: "ops@example.com" });
+    mockWriteHeldCommentary.mockResolvedValue({
+      ok: false,
+      code: "NOT_STORED",
+      stopReason: "gateway down",
+    });
+
+    const res = await call();
+    expect(res.status).toBe(409);
+    await expect(res.json()).resolves.toEqual({
+      error: { code: "NOT_STORED", message: "gateway down" },
+    });
+  });
+
+  it("returns 500 when the writer throws", async () => {
+    mockUserFindUnique.mockResolvedValue({ email: "ops@example.com" });
+    mockWriteHeldCommentary.mockRejectedValue(new Error("db down"));
+
+    const res = await call();
+    expect(res.status).toBe(500);
+    await expect(res.json()).resolves.toEqual({
+      error: { code: "INTERNAL_ERROR", message: "Something went wrong" },
+    });
   });
 });

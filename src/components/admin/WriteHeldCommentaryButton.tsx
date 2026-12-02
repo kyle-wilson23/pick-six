@@ -4,7 +4,7 @@ import Button from "@mui/material/Button";
 import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 type WriteHeldCommentaryButtonProps = {
   leagueId: string;
@@ -21,12 +21,27 @@ function errorMessageFrom(data: unknown): string {
   return typeof message === "string" ? message : "Request failed";
 }
 
+function notStoredMessage(data: unknown): string | null {
+  if (typeof data !== "object" || data === null || !("status" in data)) {
+    return "Note was not stored";
+  }
+  if ((data as { status?: unknown }).status === "COMPLETED") {
+    return null;
+  }
+  const stopReason =
+    "stopReason" in data ? (data as { stopReason?: unknown }).stopReason : undefined;
+  return typeof stopReason === "string" && stopReason.trim() !== ""
+    ? stopReason
+    : "Note was not stored";
+}
+
 /** Ask the server to store this week's note. The Tuesday digest is not sent. */
 export function WriteHeldCommentaryButton({
   leagueId,
   commentaryDebug,
 }: WriteHeldCommentaryButtonProps) {
   const router = useRouter();
+  const writingRef = useRef(false);
   const [writing, setWriting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -35,6 +50,10 @@ export function WriteHeldCommentaryButton({
   }
 
   async function onWrite() {
+    if (writingRef.current) {
+      return;
+    }
+    writingRef.current = true;
     setWriting(true);
     setErrorMessage(null);
     try {
@@ -44,10 +63,16 @@ export function WriteHeldCommentaryButton({
         setErrorMessage(errorMessageFrom(data));
         return;
       }
+      const notStored = notStoredMessage(data);
+      if (notStored != null) {
+        setErrorMessage(notStored);
+        return;
+      }
       router.refresh();
     } catch {
       setErrorMessage("Request failed");
     } finally {
+      writingRef.current = false;
       setWriting(false);
     }
   }

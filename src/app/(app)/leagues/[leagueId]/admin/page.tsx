@@ -16,6 +16,7 @@ import { CommentaryCeilingField } from "@/components/admin/CommentaryCeilingFiel
 import { CommentaryDebugSwitch } from "@/components/admin/CommentaryDebugSwitch";
 import { CommentarySwitch } from "@/components/admin/CommentarySwitch";
 import { HeldCommentaryNote } from "@/components/admin/HeldCommentaryNote";
+import { WriteHeldCommentaryButton } from "@/components/admin/WriteHeldCommentaryButton";
 import { auth } from "@/lib/auth";
 import { heldCommentarySentences } from "@/lib/commentary/digest-sentences";
 import { buildAdminOverrideData } from "@/lib/admin/build-admin-override-data";
@@ -215,6 +216,10 @@ export default async function LeagueAdminDashboardPage({ params }: PageProps) {
                   key={`${leagueId}-commentary-ceiling`}
                   leagueId={leagueId}
                   ceilingUsd={league.commentaryWeeklyCeilingUsd.toString()}
+                />
+                <WriteHeldCommentaryButton
+                  leagueId={leagueId}
+                  commentaryDebug={league.commentaryDebug}
                 />
               </Stack>
             ) : null}

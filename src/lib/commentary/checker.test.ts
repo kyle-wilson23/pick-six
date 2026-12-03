@@ -31,6 +31,37 @@ function line(overrides: Partial<CommentaryLine> = {}): CommentaryLine {
 }
 
 describe("confirmCommentaryLines", () => {
+  it("drops the production single-result template when the cell matches", () => {
+    const production = "Kyle Wilson won in 2026 week 6 playing for NE with 1 points.";
+    const singular = "Kyle Wilson won in 2026 week 6 playing for NE with 1 point.";
+    expect(confirmCommentaryLines([line({ sentence: production })], [alice], digest)).toEqual([]);
+    expect(confirmCommentaryLines([line({ sentence: singular })], [alice], digest)).toEqual([]);
+  });
+
+  it("drops the on-team single-result template when the cited cell matches", () => {
+    const sentence = "Webster Steele won in 2024 week 13 on TB for 1 point.";
+    const prior: CommentaryWeekViewRow = {
+      ...alice,
+      year: 2024,
+      week: 13,
+      points: 1,
+      teamAbbreviation: "TB",
+    };
+    expect(
+      confirmCommentaryLines(
+        [line({ sentence, year: 2024, week: 13, points: 1, team: "TB" })],
+        [alice, prior],
+        digest,
+      ),
+    ).toEqual([]);
+  });
+
+  it("keeps a matching streak sentence unchanged", () => {
+    const streak =
+      "Alice won 4 weeks in a row to open 2026, weeks 1 through 4. Week 4 was a 2-point win on BUF.";
+    expect(confirmCommentaryLines([line({ sentence: streak })], [alice], digest)).toEqual([streak]);
+  });
+
   it("drops a bad sentence and does not rewrite it", () => {
     const bad = [
       "That belongs in the league history books.",

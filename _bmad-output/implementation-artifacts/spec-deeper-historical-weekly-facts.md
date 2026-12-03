@@ -2,8 +2,9 @@
 title: 'Deeper historical weekly facts'
 type: 'feature'
 created: '2026-12-02'
-status: 'draft'
+status: 'in-progress'
 route: 'dispatch'
+baseline_commit: '1a2851841606ad59b4a0db1b4f2d3e7733d03c91'
 review_loop_iteration: 0
 context:
   - '{project-root}/_bmad-output/specs/spec-ai-weekly-results-commentary/SPEC.md'
@@ -52,10 +53,10 @@ A worthwhile line is one of: a streak with its weeks; a season point total that 
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `src/lib/commentary/run-commentary.ts` -- Add the digest year and week, the worthwhile kinds, varied shapes, point wording, the samples below, the rejected template, prior sentences, and this run's kept and dropped sentences. Keep the cell-copy lines and the full row JSON.
-- [ ] `src/lib/commentary/checker.ts` -- Drop a single-result template. Keep a matching streak sentence unchanged.
-- [ ] `src/lib/commentary/run-commentary.test.ts` -- Cover samples, the full dump, prior sentences, and a later call that names a dropped template.
-- [ ] `src/lib/commentary/checker.test.ts` -- Cover the production template drop and a kept streak sentence.
+- [x] `src/lib/commentary/run-commentary.ts` -- Add the digest year and week, the worthwhile kinds, varied shapes, point wording, the samples below, the rejected template, prior sentences, and this run's kept and dropped sentences. Keep the cell-copy lines and the full row JSON.
+- [x] `src/lib/commentary/checker.ts` -- Drop a single-result template. Keep a matching streak sentence unchanged.
+- [x] `src/lib/commentary/run-commentary.test.ts` -- Cover samples, the full dump, prior sentences, and a later call that names a dropped template.
+- [x] `src/lib/commentary/checker.test.ts` -- Cover the production template drop and a kept streak sentence.
 
 **Acceptance Criteria:**
 - Given an enabled run, when the prompt is built, then it contains every loaded row, the digest year and week, gold samples, the rejected template, and earlier kept sentences named as already said.

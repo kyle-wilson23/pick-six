@@ -44,12 +44,63 @@ function stopReasonFor(error: unknown): string {
   return "model call failed";
 }
 
-function commentaryPrompt(rows: CommentaryWeekViewRow[]): string {
+const VOICE_SAMPLES = [
+  "Troy Wefers won 16 weeks in a row to open 2024, weeks 1 through 16. Week 1 was a 2-point win on NE. He finished with 18 points, the highest total in 2021–2025.",
+  "In 2022 week 10, four players scored 2 points on WAS. That is the only week in 2021–2025 with four 2-point results.",
+  "Webster Steele picked TB in week 13 in 2022, 2023, and 2024, and won each time.",
+  "Through week 11 of 2026 the league already has six 2-point results. 2025 had none in 18 weeks.",
+] as const;
+
+const REJECTED_SINGLE_RESULT = "Webster Steele won in 2024 week 13 on TB for 1 point.";
+
+function namedSentences(heading: string, sentences: readonly string[]): string {
+  if (sentences.length === 0) return `${heading}\nnone.`;
+  return [heading, ...sentences.map((sentence) => `- ${sentence}`)].join("\n");
+}
+
+function commentaryPrompt(args: {
+  rows: CommentaryWeekViewRow[];
+  digestYear: number;
+  digestWeek: number;
+  alreadySaid: readonly string[];
+  kept: readonly string[];
+  dropped: readonly string[];
+}): string {
   return [
     "Each line needs the sentence plus personId, year, week, outcome, points, and team. Copy those cells from these rows. Copy teamAbbreviation into team.",
     "Use only these rows.",
-    JSON.stringify(rows),
+    `The current season is ${args.digestYear}. The digest week is ${args.digestWeek}.`,
+    "Name only years present in these rows.",
+    'Write "1 point" or "2 points."',
+    "The three kept sentences use different shapes. Do not write three sentences that share a shape.",
+    "A worthwhile line is one of: a streak with its weeks; a season point total that is the high or the low in the loaded years; several people scoring 2 on the same team in one week; the same person, team, and week across named years; who has the most 2-point weeks; a year with no 2-point week, beside the other years' counts; a bad season of real picks; a repeated team-and-week with mixed results; this season only as the latest point of a pattern that names an earlier year. A week with no team can be included when its count is stated.",
+    "Whether a line is the only or the highest is your reading of the rows.",
+    "These samples are voice only. The names in them are not rows.",
+    ...VOICE_SAMPLES,
+    `Rejected: "${REJECTED_SINGLE_RESULT}"`,
+    'Do not write "X won in YEAR week N playing for TEAM with P points."',
+    namedSentences("Already said for this league:", args.alreadySaid),
+    namedSentences("Kept this run:", args.kept),
+    namedSentences("Dropped this run:", args.dropped),
+    JSON.stringify(args.rows),
   ].join("\n\n");
+}
+
+async function earlierKeptSentences(leagueId: string, currentRunId: string): Promise<string[]> {
+  const runs = await prisma.commentaryRun.findMany({
+    where: { leagueId, id: { not: currentRunId } },
+    orderBy: [{ nflSeasonYear: "asc" }, { weekNumber: "asc" }],
+    select: { sentences: true },
+  });
+  const said: string[] = [];
+  for (const earlier of runs) {
+    for (const sentence of earlier.sentences) {
+      if (sentence === QUIET_WEEK_SENTENCE || sentence.trim() === "") continue;
+      if (said.includes(sentence)) continue;
+      said.push(sentence);
+    }
+  }
+  return said;
 }
 
 async function finishStopped(
@@ -151,6 +202,8 @@ export async function runCommentary(args: RunKey): Promise<CommentaryRunResult> 
 
   const digest = { year: args.nflSeasonYear, week: args.weekNumber };
   const confirmed: string[] = [];
+  const dropped: string[] = [];
+  let alreadySaid: string[] | null = null;
   let spend = new Prisma.Decimal(0);
 
   while (confirmed.length < CONFIRMED_LINE_CAP && spend.lessThan(ceilingUsd)) {
@@ -158,10 +211,20 @@ export async function runCommentary(args: RunKey): Promise<CommentaryRunResult> 
     let lines: CommentaryLine[];
     let spentNothing: boolean;
     try {
+      if (alreadySaid == null) {
+        alreadySaid = await earlierKeptSentences(args.leagueId, run.id);
+      }
       const result = await generateText({
         model: config.modelId,
         output: Output.object({ schema: commentaryLineListSchema }),
-        prompt: commentaryPrompt(promptRows),
+        prompt: commentaryPrompt({
+          rows: promptRows,
+          digestYear: digest.year,
+          digestWeek: digest.week,
+          alreadySaid,
+          kept: confirmed,
+          dropped,
+        }),
       });
       const usage = pricedUsage(result.totalUsage);
       const nextSpend = addCallSpend(spend, usage, config);
@@ -179,6 +242,16 @@ export async function runCommentary(args: RunKey): Promise<CommentaryRunResult> 
     try {
       const freshRows = await loadCommentaryWeekView(args);
       const kept = confirmCommentaryLines(lines, freshRows, digest);
+      const keptSentences = new Set(kept);
+      for (const sentence of kept) {
+        const dropAt = dropped.indexOf(sentence);
+        if (dropAt !== -1) dropped.splice(dropAt, 1);
+      }
+      for (const line of lines) {
+        if (keptSentences.has(line.sentence)) continue;
+        if (line.sentence === QUIET_WEEK_SENTENCE || line.sentence.trim() === "") continue;
+        if (!dropped.includes(line.sentence)) dropped.push(line.sentence);
+      }
       for (const sentence of kept) {
         if (confirmed.length >= CONFIRMED_LINE_CAP) break;
         if (confirmed.includes(sentence)) continue;

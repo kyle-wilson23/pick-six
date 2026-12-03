@@ -6,9 +6,11 @@ const MAX_CONFIRMED = 3;
 
 const BANNED_PHRASE = /league history|all-time/i;
 
-/** One result in one week. A streak or a named multi-year pattern does not match. */
+/** One result in one week, including an optional comma after the year and the week. */
 const SINGLE_RESULT_TEMPLATE =
-  /\bwon in \d{4} week \d+\s+(?:playing for \S+\s+with|on \S+\s+for)\s+\d+\s+points?\b/i;
+  /\b(?:won|lost|tied) in \d{4},?\s+week \d+,?\s+(?:playing for \S+\s+with|on \S+\s+for)\s+\d+\s+points?\b/i;
+
+const WIDER_THAN_ONE_RESULT = /\bin a row\b|\bstraight\b|\bhighest\b|\blowest\b|\bonly\b/i;
 
 const YEAR_COMPARISON =
   /\b(last|next|previous|prior) year\b|\byears? ago\b|\ba year (earlier|later|before|after)\b/i;
@@ -21,11 +23,17 @@ function citedYears(sentence: string): number[] {
   return [...sentence.matchAll(/\b(\d{4})\b/g)].map((match) => Number(match[1]));
 }
 
+function loneSingleResultTemplate(sentence: string): boolean {
+  if (WIDER_THAN_ONE_RESULT.test(sentence)) return false;
+  if (new Set(citedYears(sentence)).size >= 2) return false;
+  return SINGLE_RESULT_TEMPLATE.test(sentence);
+}
+
 function sentenceDropped(sentence: string, yearsOnView: ReadonlySet<number>): boolean {
   if (sentence.trim() === "") return true;
   if (sentence === QUIET_WEEK_SENTENCE) return true;
   if (BANNED_PHRASE.test(sentence)) return true;
-  if (SINGLE_RESULT_TEMPLATE.test(sentence)) return true;
+  if (loneSingleResultTemplate(sentence)) return true;
   if (!namesFourDigitYear(sentence) && YEAR_COMPARISON.test(sentence)) return true;
   return citedYears(sentence).some((year) => !yearsOnView.has(year));
 }

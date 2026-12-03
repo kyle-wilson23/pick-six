@@ -54,8 +54,11 @@ const VOICE_SAMPLES = [
 const REJECTED_SINGLE_RESULT = "Webster Steele won in 2024 week 13 on TB for 1 point.";
 
 function namedSentences(heading: string, sentences: readonly string[]): string {
-  if (sentences.length === 0) return `${heading}\nnone.`;
-  return [heading, ...sentences.map((sentence) => `- ${sentence}`)].join("\n");
+  const lines = sentences
+    .map((sentence) => sentence.replace(/\s+/g, " ").trim())
+    .filter((sentence) => sentence !== "");
+  if (lines.length === 0) return `${heading}\nnone.`;
+  return [heading, ...lines.map((sentence) => `- ${sentence}`)].join("\n");
 }
 
 function commentaryPrompt(args: {
@@ -76,19 +79,21 @@ function commentaryPrompt(args: {
     "A worthwhile line is one of: a streak with its weeks; a season point total that is the high or the low in the loaded years; several people scoring 2 on the same team in one week; the same person, team, and week across named years; who has the most 2-point weeks; a year with no 2-point week, beside the other years' counts; a bad season of real picks; a repeated team-and-week with mixed results; this season only as the latest point of a pattern that names an earlier year. A week with no team can be included when its count is stated.",
     "Whether a line is the only or the highest is your reading of the rows.",
     "These samples are voice only. The names in them are not rows.",
+    "Do not copy a sample sentence unless the rows show that event.",
     ...VOICE_SAMPLES,
     `Rejected: "${REJECTED_SINGLE_RESULT}"`,
     'Do not write "X won in YEAR week N playing for TEAM with P points."',
     namedSentences("Already said for this league:", args.alreadySaid),
     namedSentences("Kept this run:", args.kept),
     namedSentences("Dropped this run:", args.dropped),
+    "Rows:",
     JSON.stringify(args.rows),
   ].join("\n\n");
 }
 
 async function earlierKeptSentences(leagueId: string, currentRunId: string): Promise<string[]> {
   const runs = await prisma.commentaryRun.findMany({
-    where: { leagueId, id: { not: currentRunId } },
+    where: { leagueId, id: { not: currentRunId }, status: CommentaryRunStatus.COMPLETED },
     orderBy: [{ nflSeasonYear: "asc" }, { weekNumber: "asc" }],
     select: { sentences: true },
   });
@@ -249,12 +254,14 @@ export async function runCommentary(args: RunKey): Promise<CommentaryRunResult> 
       }
       for (const line of lines) {
         if (keptSentences.has(line.sentence)) continue;
+        if (confirmed.includes(line.sentence)) continue;
         if (line.sentence === QUIET_WEEK_SENTENCE || line.sentence.trim() === "") continue;
         if (!dropped.includes(line.sentence)) dropped.push(line.sentence);
       }
       for (const sentence of kept) {
         if (confirmed.length >= CONFIRMED_LINE_CAP) break;
         if (confirmed.includes(sentence)) continue;
+        if (alreadySaid?.includes(sentence)) continue;
         confirmed.push(sentence);
       }
       await prisma.commentaryRun.update({

@@ -6,6 +6,10 @@ const MAX_CONFIRMED = 3;
 
 const BANNED_PHRASE = /league history|all-time/i;
 
+/** One result in one week. A streak or a named multi-year pattern does not match. */
+const SINGLE_RESULT_TEMPLATE =
+  /\bwon in \d{4} week \d+\s+(?:playing for \S+\s+with|on \S+\s+for)\s+\d+\s+points?\b/i;
+
 const YEAR_COMPARISON =
   /\b(last|next|previous|prior) year\b|\byears? ago\b|\ba year (earlier|later|before|after)\b/i;
 
@@ -21,6 +25,7 @@ function sentenceDropped(sentence: string, yearsOnView: ReadonlySet<number>): bo
   if (sentence.trim() === "") return true;
   if (sentence === QUIET_WEEK_SENTENCE) return true;
   if (BANNED_PHRASE.test(sentence)) return true;
+  if (SINGLE_RESULT_TEMPLATE.test(sentence)) return true;
   if (!namesFourDigitYear(sentence) && YEAR_COMPARISON.test(sentence)) return true;
   return citedYears(sentence).some((year) => !yearsOnView.has(year));
 }

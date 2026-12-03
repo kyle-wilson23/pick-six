@@ -23,6 +23,7 @@ context: []
 - The replacement is a new row: new id, `spendUsd` from 0, model calls until three confirmed lines or the league ceiling, same checker and quiet sentence.
 - Other weeks' stored sentences stay in "Already said." This week's deleted sentences do not.
 - The button still does not send the digest or change its sent time. Route, superuser gate, and button label stay.
+- If the runner throws and leaves no row, restore the snapshotted row with its own status, sentences, and `spendUsd`. A stored stop replaces the previous note and is returned as `NOT_STORED`. Weekly Email then shows no sentences.
 
 **Never:**
 - Do not change `runCommentary`'s existing-row return. A Tuesday send or retry must still skip the model when that week's row exists.
@@ -34,7 +35,7 @@ context: []
 
 | Scenario | Input / State | Expected Output / Behavior | Error Handling |
 |----------|--------------|---------------------------|----------------|
-| Completed note | Row is `COMPLETED` | Delete it, call the model, store a new `COMPLETED` row, page shows the new sentences | A new stop or a throw is the open question |
+| Completed note | Row is `COMPLETED` | Delete it, call the model, store a new `COMPLETED` row, page shows the new sentences | A stored stop replaces it and the section goes blank. A throw with nothing stored restores the completed row |
 | Stopped note | Row is `STOPPED` | Remove it and call the runner, as today | Throw with nothing stored restores it. A stored stop returns `NOT_STORED` |
 | No row | No row this week | First run, model is called | `NO_ACTIVE_WEEK` returns before any delete or model call |
 | In progress | Row is `STARTED` | No delete, no model call. Runner stops it as "unfinished run" | Button reports `NOT_STORED` |
@@ -42,13 +43,9 @@ context: []
 
 </frozen-after-approval>
 
-## Open Questions
-
-- When the button has deleted a completed note and the new run does not finish as `COMPLETED`, what should Weekly Email show? **Keep the previous note** (on a throw or a stored stop, restore that row with its sentences and spend, and show the error) / **Restore only on a throw** (a stored stop replaces the note and the section goes blank; a throw puts the completed row back) / **Replace either way** (a failed click leaves no completed note).
-
 ## Code Map
 
-- `src/lib/commentary/write-held-commentary.ts` — button writer. Loads the row (~48–52), snapshots and deletes only `STOPPED` (~52–56), restores that snapshot as `STOPPED` after a throw (~84–108). Delete `COMPLETED` here too. A restored completed row keeps its own status, sentences, and `spendUsd`.
+- `src/lib/commentary/write-held-commentary.ts` — button writer. Loads the row (~48–52), snapshots and deletes only `STOPPED` (~52–56), and `restoreStoppedRow` (~84–108) recreates a missing row as `STOPPED` after a throw. Snapshot a `COMPLETED` row too, delete both statuses, and restore whichever snapshot was taken with its own status. Leave a stored stop in place.
 - `src/lib/commentary/run-commentary.ts` `handleExisting` (~129–145) and `if (existing) return` (~150–159) — leave unchanged. Do not add a regenerate flag.
 - `src/lib/commentary/run-commentary.test.ts` (~501–538) — existing row does not call the model. Must stay passing.
 - `src/lib/email/send-tuesday-digest.ts` (~128–136) — other caller. Still relies on that early return.
@@ -61,8 +58,8 @@ context: []
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `src/lib/commentary/write-held-commentary.ts` -- delete this week's `COMPLETED` row as well as a `STOPPED` row before `runCommentary`, and snapshot the completed row so the resolved failure choice can restore it with its own status -- a second click writes a new note
-- [ ] `src/lib/commentary/write-held-commentary.test.ts` -- assert a completed row is removed before the runner, the runner is called, no digest is sent, and the resolved failure choice holds -- the mock must not hide the early return
+- [ ] `src/lib/commentary/write-held-commentary.ts` -- delete this week's `COMPLETED` row as well as a `STOPPED` row before `runCommentary`, and restore that snapshot with its own status only when the runner throws and leaves no row -- a second click writes a new note, and a stored stop replaces the old one
+- [ ] `src/lib/commentary/write-held-commentary.test.ts` -- assert a completed row is removed before the runner, the runner is called, no digest is sent, a throw restores the completed row, and a stored stop does not -- the mock must not hide the early return
 - [ ] `src/lib/commentary/run-commentary.test.ts` -- re-run the existing-row test without editing the runner -- the Tuesday send still does not rewrite
 
 **Acceptance Criteria:**

@@ -20,19 +20,13 @@ export type WrittenHeldCommentary =
       stopReason: string | null;
     };
 
-type CommentaryRowSnapshot = {
-  status: CommentaryRunStatus;
+type StoppedCommentaryRow = {
   sentences: string[];
   stopReason: string | null;
   spendUsd: Prisma.Decimal;
 };
 
-const REPLACED_RUN_STATUSES = [CommentaryRunStatus.COMPLETED, CommentaryRunStatus.STOPPED] as const;
-
-/**
- * Store this week's note. A completed or stopped row for this week is removed first.
- * Does not send mail or change the digest sent time.
- */
+/** Store this week's note. Does not send mail or change the digest sent time. */
 export async function writeHeldCommentary(args: {
   leagueId: string;
   viewerUserId: string;
@@ -55,16 +49,16 @@ export async function writeHeldCommentary(args: {
     where: { leagueId_nflSeasonYear_weekNumber: week },
     select: { status: true, sentences: true, stopReason: true, spendUsd: true },
   });
-  const snapshot = replacedSnapshot(existing);
+  const stoppedRow = existing?.status === CommentaryRunStatus.STOPPED ? existing : null;
 
   await prisma.commentaryRun.deleteMany({
-    where: { ...week, status: { in: [...REPLACED_RUN_STATUSES] } },
+    where: { ...week, status: CommentaryRunStatus.STOPPED },
   });
 
   try {
     await runCommentary(week);
   } catch (error) {
-    await restoreSnapshot(week, snapshot);
+    await restoreStoppedRow(week, stoppedRow);
     throw error;
   }
 
@@ -87,23 +81,11 @@ export async function writeHeldCommentary(args: {
   };
 }
 
-function replacedSnapshot(
-  existing: CommentaryRowSnapshot | null,
-): CommentaryRowSnapshot | null {
-  if (
-    existing?.status === CommentaryRunStatus.COMPLETED ||
-    existing?.status === CommentaryRunStatus.STOPPED
-  ) {
-    return existing;
-  }
-  return null;
-}
-
-async function restoreSnapshot(
+async function restoreStoppedRow(
   week: { leagueId: string; nflSeasonYear: number; weekNumber: number },
-  snapshot: CommentaryRowSnapshot | null,
+  stoppedRow: StoppedCommentaryRow | null,
 ): Promise<void> {
-  if (snapshot == null) {
+  if (stoppedRow == null) {
     return;
   }
   const current = await prisma.commentaryRun.findUnique({
@@ -118,10 +100,10 @@ async function restoreSnapshot(
       leagueId: week.leagueId,
       nflSeasonYear: week.nflSeasonYear,
       weekNumber: week.weekNumber,
-      status: snapshot.status,
-      stopReason: snapshot.stopReason,
-      spendUsd: snapshot.spendUsd,
-      sentences: snapshot.sentences,
+      status: CommentaryRunStatus.STOPPED,
+      stopReason: stoppedRow.stopReason,
+      spendUsd: stoppedRow.spendUsd,
+      sentences: stoppedRow.sentences,
     },
   });
 }

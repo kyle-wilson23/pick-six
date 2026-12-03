@@ -2,9 +2,10 @@
 title: 'Regenerate the held note from the admin button'
 type: 'feature'
 created: '2026-12-02'
-status: 'draft'
+status: 'in-review'
 route: 'dispatch'
-review_loop_iteration: 0
+baseline_commit: '2f230349359cb29a6d17dca5efdf1bdbf03a0bd5'
+review_loop_iteration: 1
 context: []
 ---
 
@@ -69,9 +70,29 @@ context: []
 
 ## Implementation Notes
 
+- `writeHeldCommentary` snapshots a `COMPLETED` or `STOPPED` row, deletes both statuses, then calls `runCommentary`. The snapshot is restored with its own status only when that call throws and leaves no row. A stored stop stays and returns `NOT_STORED`.
+- The button refreshes on `NOT_STORED` so Weekly Email reloads. `heldCommentarySentences` hides a stopped run, so the section goes blank. A `NO_ACTIVE_WEEK` rejection still does not refresh.
+- `runCommentary` is unchanged. Delete and restore are separate statements, so a crash between them can drop the snapshotted note.
+- Review loop 1 reverted that implementation. The week has no row between the delete and the new insert, and the spec does not say what a crash or an overlapping Tuesday send should do in that gap.
+
 ## Spec Change Log
 
 ## Review Triage Log
+
+### 2026-12-02 — Review pass 1
+
+- `[low]` `[reject]` The Code Map still describes the old writer and says the button has no UI change. The frozen block and the implementation notes already state the new behavior. The fix is an edit to this spec.
+- `[medium]` `[intent_gap]` `deleteMany` then `runCommentary` leaves no row until the runner inserts one. A process death in that gap never throws, so the completed note is not restored. Same empty gap: a Tuesday send calls `runCommentary`, finds nothing, and starts its own run.
+- `[low]` `[reject]` No writer test asserts the replacement row's spend starts at 0. The runner still creates that row at `spendUsd` 0, and these tests mock it. No user-facing miss.
+- `[low]` `[reject]` HTTP 500 does not refresh the page. A throw that restores the snapshot leaves the same sentences on screen. Runner failures that store a stop return 409 and do refresh.
+- `[low]` `[reject]` One button test still posts HTTP 200 `{ status: "STOPPED" }`, which the route does not emit, and the spec's verification command omits the button file. The 409 `NOT_STORED` test covers the route's real body, and that file was run.
+- `[false]` `[reject]` `REPLACED_RUN_STATUSES` and `replacedSnapshot` both name `COMPLETED` and `STOPPED`. Nothing currently deletes a status it did not snapshot.
+- `[false]` `[reject]` The restore test can call `create` without asserting `deleteMany`. The success test asserts that delete on the same path, which always deletes before the try. `earlierKeptSentences` is inside the unchanged runner.
+- `[medium]` `[intent_gap]` A `COMPLETED` row inserted after the snapshot read is included in `deleteMany`, and a null snapshot cannot restore it.
+- `[medium]` `[intent_gap]` Killing the process during `runCommentary` after `deleteMany` drops the completed note while the page still shows it.
+- `[low]` `[reject]` If restoring the snapshot throws, that error replaces the runner error and the note stays missing. That requires the runner to throw and the restore write to throw.
+- `[false]` `[reject]` A throw after the runner has inserted a row leaves that row and does not restore the snapshot. The spec restores only when no row remains, and it does not delete a `STARTED` row.
+- Verification-gap layer: no findings.
 
 ## Design Notes
 

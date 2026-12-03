@@ -2,7 +2,7 @@
 title: 'Deeper historical weekly facts'
 type: 'feature'
 created: '2026-12-02'
-status: 'in-progress'
+status: 'done'
 route: 'dispatch'
 baseline_commit: '1a2851841606ad59b4a0db1b4f2d3e7733d03c91'
 review_loop_iteration: 0
@@ -67,9 +67,38 @@ A worthwhile line is one of: a streak with its weeks; a season point total that 
 
 ## Implementation Notes
 
+- `commentaryPrompt` names the digest season and week, the worthwhile kinds, four voice samples, the rejected single-result line, earlier kept sentences, and this run's kept and dropped sentences. The full row JSON and the cell-copy rules stay.
+- `sentenceDropped` drops `won` or `lost` in `YEAR week N playing for TEAM with P points`, and the `on TEAM for P point` form. A streak sentence that does not use that phrase is kept unchanged.
+- Different sentence shapes are a prompt instruction. The checker does not compare the three sentences with each other.
+- `npm test`: 168 files, 1099 tests passed after review patches.
+- Review patches: a single-result template is dropped only when it is the whole claim; completed runs alone count as already said; an already-said sentence is not stored again; the row JSON is labeled.
+
 ## Spec Change Log
 
 ## Review Triage Log
+
+- `medium` — `checker.ts` template regex is an unanchored substring, so a longer pattern sentence that contains the phrase is dropped, and a comma form of the production sentence is kept. Both outcomes match the regex as written.
+- `false` — A grammatical "1 point" template is dropped on purpose. The next prompt names that drop, so the claim that the model repeats it until the ceiling is not what the loop does.
+- `low` — The checker does not compare sentence shapes, so three paraphrases can be stored. The prompt already asks for different shapes. A shape classifier is more than a direct correction, and the production template itself is dropped. Rejected.
+- `false` — "Write 1 point or 2 points" sits beside samples that say "18 points" and "2-point". The line is the plural rule. It does not forbid the samples.
+- `low` — The row JSON is the last block, after the samples, with "Use only these rows" much earlier. A model can treat the samples as rows.
+- `false` — League-wide samples still require one cited cell. That is the one-cell schema this change leaves in place. A matching cell stores the sentence.
+- `medium` — `earlierKeptSentences` loads every other run, including STOPPED, and a repeated already-said sentence is stored again when the model emits it.
+- `low` — A valid line past the checker's third keep is labeled dropped. The loop stops once three are confirmed, so a later call does not see that label in the ordinary case. The fix needs a second pass over the checker. Rejected.
+- `medium` — Voice samples state fixed 2026 week-11 events in every week. The prompt says the names are not rows and does not say to skip the events.
+- `false` — The stale Code Map is a spec edit. Rejected.
+- `low` — A one-week tie in the same template is kept. `tied` is absent from the regex. Book rows in this league have no ties, and the fix is one alternation.
+- `medium` — STOPPED and STARTED runs are named as already said. An abnormal stop omits the digest section, so those sentences were not said.
+- `false` — `alreadySaid` is loaded once per run. Another week finishing inside this loop is not a path this function opens.
+- `medium` — A sentence already kept for the league is stored again when a later week repeats it. Nothing filters `alreadySaid` before `confirmed.push`.
+- `low` — A sentence already in `confirmed` can also be appended to `dropped` when a later reply fails the cell check. The next prompt then lists it under both headings.
+- `low` — A valid line after the checker's cap of three is pushed onto `dropped`. Same narrow case as the cap finding above. Rejected.
+- `low` — `namedSentences` does not collapse newlines, so a newline inside a model sentence splits the next prompt section.
+- `patch` — Verification gap, pre-verified: no test shows a sentence leaving the dropped list after a later call keeps it. Deleting the splice still passes the suite.
+- `patch` — Verification gap, pre-verified: the already-said assertion is `toContain`, so the same sentence twice still passes.
+- `patch` — Verification gap, pre-verified: season and week are only asserted as the literals 2026 and 4.
+- `defer` — Verification gap, pre-verified: league and order are asserted on the mock call, and this suite never runs the query.
+- `low` — Other finding, same shape gap as above. Rejected.
 
 ## Design Notes
 

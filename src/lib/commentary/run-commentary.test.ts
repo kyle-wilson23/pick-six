@@ -270,14 +270,14 @@ describe("runCommentary", () => {
 
     const result = await runCommentary({
       leagueId: LEAGUE_ID,
-      nflSeasonYear: YEAR,
-      weekNumber: WEEK,
+      nflSeasonYear: 2019,
+      weekNumber: 11,
     });
 
     const prompt = mocks.generateText.mock.calls[0][0].prompt as string;
     expect(prompt).toContain(JSON.stringify(history));
-    expect(prompt).toContain("The current season is 2026.");
-    expect(prompt).toContain("The digest week is 4.");
+    expect(prompt).toContain("The current season is 2019.");
+    expect(prompt).toContain("The digest week is 11.");
     expect(result.sentences).toEqual([sentence]);
     expect(row?.sentences).toEqual([sentence]);
   });
@@ -355,12 +355,21 @@ describe("runCommentary", () => {
     });
 
     expect(mocks.findMany).toHaveBeenCalledWith({
-      where: { leagueId: LEAGUE_ID, id: { not: "run-1" } },
+      where: {
+        leagueId: LEAGUE_ID,
+        id: { not: "run-1" },
+        status: CommentaryRunStatus.COMPLETED,
+      },
       orderBy: [{ nflSeasonYear: "asc" }, { weekNumber: "asc" }],
       select: { sentences: true },
     });
     const firstPrompt = mocks.generateText.mock.calls[0][0].prompt as string;
     const secondPrompt = mocks.generateText.mock.calls[1][0].prompt as string;
+    const alreadySaidBlock = firstPrompt.slice(
+      firstPrompt.indexOf("Already said for this league:"),
+      firstPrompt.indexOf("Kept this run:"),
+    );
+    expect(alreadySaidBlock.split(alreadySaid).length - 1).toBe(1);
     expect(firstPrompt).toContain(JSON.stringify(view));
     expect(firstPrompt).toContain("Already said for this league:");
     expect(firstPrompt).toContain(alreadySaid);
@@ -374,6 +383,33 @@ describe("runCommentary", () => {
     expect(result.sentences).toEqual([streak, later]);
     expect(row?.status).toBe(CommentaryRunStatus.COMPLETED);
     expect(row?.sentences).toEqual([streak, later]);
+  });
+
+  it("lists a recovered sentence under kept and not under dropped on the third call", async () => {
+    const sentence = "Alice took Buffalo for two.";
+    mocks.generateText
+      .mockResolvedValueOnce(modelResult([{ ...line(view[0], sentence), points: 9 }], 1_000))
+      .mockResolvedValueOnce(modelResult([line(view[0], sentence)], 1_000))
+      .mockResolvedValueOnce(modelResult([line(view[1], "Bob lost with the Jets.")], 1_000_000));
+
+    await runCommentary({
+      leagueId: LEAGUE_ID,
+      nflSeasonYear: YEAR,
+      weekNumber: WEEK,
+    });
+
+    expect(mocks.generateText).toHaveBeenCalledTimes(3);
+    const thirdPrompt = mocks.generateText.mock.calls[2][0].prompt as string;
+    const keptBlock = thirdPrompt.slice(
+      thirdPrompt.indexOf("Kept this run:"),
+      thirdPrompt.indexOf("Dropped this run:"),
+    );
+    const droppedBlock = thirdPrompt.slice(
+      thirdPrompt.indexOf("Dropped this run:"),
+      thirdPrompt.indexOf("Rows:"),
+    );
+    expect(keptBlock).toContain(sentence);
+    expect(droppedBlock).not.toContain(sentence);
   });
 
   it("calls again when the first list matches nothing and spend is under $1", async () => {

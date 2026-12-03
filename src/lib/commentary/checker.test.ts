@@ -31,11 +31,41 @@ function line(overrides: Partial<CommentaryLine> = {}): CommentaryLine {
 }
 
 describe("confirmCommentaryLines", () => {
+  it("drops a comma form of the production template when the cell matches", () => {
+    const sentence = "Kyle Wilson won in 2026, week 6, playing for NE with 1 points.";
+    expect(confirmCommentaryLines([line({ sentence })], [alice], digest)).toEqual([]);
+  });
+
+  it("drops a tied single-result template when the cell matches", () => {
+    const sentence = "Kyle Wilson tied in 2026 week 6 playing for NE with 0 points.";
+    const tied: CommentaryWeekViewRow = { ...alice, outcome: "TIE", points: 0 };
+    expect(
+      confirmCommentaryLines([line({ sentence, outcome: "TIE", points: 0 })], [tied], digest),
+    ).toEqual([]);
+  });
+
+  it("keeps a longer sentence that names a second year", () => {
+    const sentence =
+      "Kyle Wilson won in 2026 week 6 playing for NE with 1 points, and he did the same in 2024.";
+    const prior: CommentaryWeekViewRow = { ...alice, year: 2024, week: 6 };
+    expect(confirmCommentaryLines([line({ sentence })], [alice, prior], digest)).toEqual([
+      sentence,
+    ]);
+  });
+
   it("drops the production single-result template when the cell matches", () => {
     const production = "Kyle Wilson won in 2026 week 6 playing for NE with 1 points.";
     const singular = "Kyle Wilson won in 2026 week 6 playing for NE with 1 point.";
+    const loss = "Gordo Ariss lost in 2026 week 3 playing for CIN with 0 points.";
     expect(confirmCommentaryLines([line({ sentence: production })], [alice], digest)).toEqual([]);
     expect(confirmCommentaryLines([line({ sentence: singular })], [alice], digest)).toEqual([]);
+    expect(
+      confirmCommentaryLines(
+        [line({ sentence: loss, outcome: "LOSS", points: 0, team: "CIN", week: 3 })],
+        [{ ...alice, week: 3, outcome: "LOSS", points: 0, teamAbbreviation: "CIN" }],
+        digest,
+      ),
+    ).toEqual([]);
   });
 
   it("drops the on-team single-result template when the cited cell matches", () => {

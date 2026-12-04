@@ -58,7 +58,7 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-import { runCommentary } from "./run-commentary";
+import { replaceCompletedCommentary, runCommentary } from "./run-commentary";
 
 const LEAGUE_ID = "league-1";
 const YEAR = 2026;
@@ -698,4 +698,178 @@ describe("runCommentary", () => {
     expect(mocks.generateText).not.toHaveBeenCalled();
     expect(mocks.update).not.toHaveBeenCalled();
   });
+
+  it("replaces a completed row only after the pass finishes and spends from zero", async () => {
+    const current = "Already on this week.";
+    const alreadySaid = "Bob lost every week of 2025.";
+    const sentences = [
+      "Alice took Buffalo for two.",
+      "Bob lost with the Jets.",
+      "Cara tied with Philadelphia.",
+    ];
+    row = heldRun([current]);
+    mocks.findMany.mockResolvedValue([{ sentences: [alreadySaid] }]);
+    mocks.generateText
+      .mockResolvedValueOnce(modelResult([line(view[0], sentences[0])], 1_000))
+      .mockResolvedValueOnce(
+        modelResult([line(view[1], sentences[1]), line(view[2], sentences[2])], 1_000),
+      );
+
+    const result = await replaceCompletedCommentary({
+      leagueId: LEAGUE_ID,
+      nflSeasonYear: YEAR,
+      weekNumber: WEEK,
+      runId: "run-kept",
+    });
+
+    expect(mocks.create).not.toHaveBeenCalled();
+    expect(mocks.ensureLeaguePersons).toHaveBeenCalledWith(LEAGUE_ID);
+    expect(mocks.ensureLeaguePersons.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.generateText.mock.invocationCallOrder[0],
+    );
+    expect(mocks.generateText).toHaveBeenCalledTimes(2);
+    expect(mocks.findMany).toHaveBeenCalledWith({
+      where: {
+        leagueId: LEAGUE_ID,
+        id: { not: "run-kept" },
+        status: CommentaryRunStatus.COMPLETED,
+      },
+      orderBy: [{ nflSeasonYear: "asc" }, { weekNumber: "asc" }],
+      select: { sentences: true },
+    });
+    const firstPrompt = mocks.generateText.mock.calls[0][0].prompt as string;
+    expect(firstPrompt).toContain(alreadySaid);
+    expect(firstPrompt).not.toContain(current);
+    expect(mocks.update).toHaveBeenCalledOnce();
+    expect(mocks.update).toHaveBeenCalledWith({
+      where: { id: "run-kept" },
+      data: {
+        status: CommentaryRunStatus.COMPLETED,
+        stopReason: null,
+        spendUsd: row?.spendUsd,
+        sentences,
+      },
+    });
+    expect(result).toEqual({ stored: true, sentences });
+    expect(row?.status).toBe(CommentaryRunStatus.COMPLETED);
+    expect(row?.stopReason).toBeNull();
+    expect(row?.sentences).toEqual(sentences);
+    expect(row?.spendUsd.equals("0.002")).toBe(true);
+  });
+
+  it("replaces a completed row with the quiet sentence when the pass confirms nothing", async () => {
+    row = heldRun(["Already on this week."]);
+    mocks.generateText.mockResolvedValueOnce(
+      modelResult([{ ...line(view[0], "The model wrote this."), points: 9 }], 1_000_000),
+    );
+
+    const result = await replaceCompletedCommentary({
+      leagueId: LEAGUE_ID,
+      nflSeasonYear: YEAR,
+      weekNumber: WEEK,
+      runId: "run-kept",
+    });
+
+    expect(mocks.update).toHaveBeenCalledOnce();
+    expect(result).toEqual({ stored: true, sentences: [QUIET_WEEK_SENTENCE] });
+    expect(row?.sentences).toEqual([QUIET_WEEK_SENTENCE]);
+    expect(row?.status).toBe(CommentaryRunStatus.COMPLETED);
+    expect(row?.stopReason).toBeNull();
+    expect(row?.spendUsd.equals("1")).toBe(true);
+  });
+
+  it("replaces a completed row with the quiet sentence when the ceiling is 0", async () => {
+    ceilingUsd = new Prisma.Decimal(0);
+    row = heldRun(["Already on this week."]);
+
+    const result = await replaceCompletedCommentary({
+      leagueId: LEAGUE_ID,
+      nflSeasonYear: YEAR,
+      weekNumber: WEEK,
+      runId: "run-kept",
+    });
+
+    expect(mocks.generateText).not.toHaveBeenCalled();
+    expect(mocks.update).toHaveBeenCalledOnce();
+    expect(result).toEqual({ stored: true, sentences: [QUIET_WEEK_SENTENCE] });
+    expect(row?.sentences).toEqual([QUIET_WEEK_SENTENCE]);
+    expect(row?.status).toBe(CommentaryRunStatus.COMPLETED);
+    expect(row?.stopReason).toBeNull();
+    expect(row?.spendUsd.equals(0)).toBe(true);
+  });
+
+  it("does not write a completed row when the replacement pass stops", async () => {
+    row = heldRun(["Already on this week."]);
+    mocks.generateText
+      .mockResolvedValueOnce(modelResult([line(view[0], "Alice took Buffalo for two.")], 1_000))
+      .mockRejectedValueOnce(new Error("gateway down"));
+
+    const result = await replaceCompletedCommentary({
+      leagueId: LEAGUE_ID,
+      nflSeasonYear: YEAR,
+      weekNumber: WEEK,
+      runId: "run-kept",
+    });
+
+    expect(mocks.generateText).toHaveBeenCalledTimes(2);
+    expect(mocks.update).not.toHaveBeenCalled();
+    expect(mocks.create).not.toHaveBeenCalled();
+    expect(result).toEqual({ stored: false, stopReason: "gateway down" });
+    expect(row?.status).toBe(CommentaryRunStatus.COMPLETED);
+    expect(row?.stopReason).toBeNull();
+    expect(row?.sentences).toEqual(["Already on this week."]);
+    expect(row?.spendUsd.equals("0.2")).toBe(true);
+  });
+
+  it("does not write a completed row when the league is missing", async () => {
+    row = heldRun(["Already on this week."]);
+    mocks.leagueFindUnique.mockResolvedValueOnce(null);
+
+    await expect(
+      replaceCompletedCommentary({
+        leagueId: LEAGUE_ID,
+        nflSeasonYear: YEAR,
+        weekNumber: WEEK,
+        runId: "run-kept",
+      }),
+    ).rejects.toThrow("league not found");
+    expect(mocks.generateText).not.toHaveBeenCalled();
+    expect(mocks.update).not.toHaveBeenCalled();
+    expect(row?.sentences).toEqual(["Already on this week."]);
+    expect(row?.spendUsd.equals("0.2")).toBe(true);
+    expect(row?.status).toBe(CommentaryRunStatus.COMPLETED);
+  });
+
+  it("does not write a completed row when the model is not configured", async () => {
+    vi.stubEnv("COMMENTARY_MODEL_ID", "");
+    row = heldRun(["Already on this week."]);
+
+    const result = await replaceCompletedCommentary({
+      leagueId: LEAGUE_ID,
+      nflSeasonYear: YEAR,
+      weekNumber: WEEK,
+      runId: "run-kept",
+    });
+
+    expect(result).toEqual({ stored: false, stopReason: "missing COMMENTARY_MODEL_ID" });
+    expect(mocks.generateText).not.toHaveBeenCalled();
+    expect(mocks.leagueFindUnique).not.toHaveBeenCalled();
+    expect(mocks.update).not.toHaveBeenCalled();
+    expect(row?.status).toBe(CommentaryRunStatus.COMPLETED);
+    expect(row?.sentences).toEqual(["Already on this week."]);
+    expect(row?.spendUsd.equals("0.2")).toBe(true);
+  });
 });
+
+function heldRun(sentences: string[]): StoredRun {
+  return {
+    id: "run-kept",
+    leagueId: LEAGUE_ID,
+    nflSeasonYear: YEAR,
+    weekNumber: WEEK,
+    status: CommentaryRunStatus.COMPLETED,
+    stopReason: null,
+    spendUsd: new Prisma.Decimal("0.2"),
+    sentences,
+  };
+}

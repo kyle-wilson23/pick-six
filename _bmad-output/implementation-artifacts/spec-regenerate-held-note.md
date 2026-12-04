@@ -2,7 +2,7 @@
 title: 'Regenerate the held note from the admin button'
 type: 'feature'
 created: '2026-12-02'
-status: 'draft'
+status: 'done'
 route: 'dispatch'
 baseline_commit: '2f230349359cb29a6d17dca5efdf1bdbf03a0bd5'
 review_loop_iteration: 1
@@ -62,10 +62,10 @@ context: []
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `src/lib/commentary/run-commentary.ts` -- add a pass the button can call for a `COMPLETED` row that spends from zero and writes that row only when the pass completes -- the digest call still returns an existing row with no model call
-- [ ] `src/lib/commentary/write-held-commentary.ts` -- on a completed row, call that pass and skip the delete; keep today's delete-and-run for a stopped row -- a second click writes a new note without clearing the week first
-- [ ] `src/lib/commentary/write-held-commentary.test.ts` -- cover a finished pass replacing sentences, a stop and a throw leaving them, no digest send, and the existing stopped-row cases -- the mock must not hide an early return that skips the model
-- [ ] `src/lib/commentary/run-commentary.test.ts` -- re-run the existing-row test without changing that return -- the Tuesday send still does not rewrite
+- [x] `src/lib/commentary/run-commentary.ts` -- add a pass the button can call for a `COMPLETED` row that spends from zero and writes that row only when the pass completes -- the digest call still returns an existing row with no model call
+- [x] `src/lib/commentary/write-held-commentary.ts` -- on a completed row, call that pass and skip the delete; keep today's delete-and-run for a stopped row -- a second click writes a new note without clearing the week first
+- [x] `src/lib/commentary/write-held-commentary.test.ts` -- cover a finished pass replacing sentences, a stop and a throw leaving them, no digest send, and the existing stopped-row cases -- the mock must not hide an early return that skips the model
+- [x] `src/lib/commentary/run-commentary.test.ts` -- re-run the existing-row test without changing that return -- the Tuesday send still does not rewrite
 
 **Acceptance Criteria:**
 - Given this week's held note is completed, when the superuser clicks "Write the held note" and the new pass finishes, then Weekly Email shows the new sentences and the old ones are gone.
@@ -80,6 +80,7 @@ context: []
 - `runCommentary` is unchanged. Delete and restore are separate statements, so a crash between them can drop the snapshotted note.
 - Review loop 1 reverted that implementation. The week has no row between the delete and the new insert, and the spec does not say what a crash or an overlapping Tuesday send should do in that gap.
 - The choice is to keep the completed note until a finished pass replaces it. Do not delete that row first, and do not mark it `STARTED`.
+- `replaceCompletedCommentary` runs the shared pass without mid-pass writes and updates the completed row only when that pass finishes. `writeHeldCommentary` calls it for a `COMPLETED` row and does not delete. A `STOPPED` row still goes through `runCommentary`. The default existing-row return is unchanged.
 
 ## Spec Change Log
 
@@ -103,6 +104,19 @@ The empty-week gap is closed by keeping the completed row until the new pass is 
 - `[low]` `[reject]` If restoring the snapshot throws, that error replaces the runner error and the note stays missing. That requires the runner to throw and the restore write to throw.
 - `[false]` `[reject]` A throw after the runner has inserted a row leaves that row and does not restore the snapshot. The spec restores only when no row remains, and it does not delete a `STARTED` row.
 - Verification-gap layer: no findings.
+
+### 2026-12-03 — Review pass 2
+
+- `[low]` `[reject]` The older implementation notes still describe deleting a completed row. Those entries record the reverted pass. The frozen block and the later note keep the row, and the code follows that.
+- `[low]` `[reject]` The Code Map line numbers are from before this edit. Updating them means editing this spec. The code calls `replaceCompletedCommentary` for a completed row and leaves `runCommentary`'s existing-row return in place.
+- `[low]` `[reject]` Two overlapping replacement passes can both finish, and the later id update wins. One browser already ignores a second click while a write is in flight. The writer only passes an id it just read as `COMPLETED`, and a Tuesday send does not rewrite that row.
+- `[false]` `[reject]` A pass that stops because spend reached the ceiling, with one or two confirmed lines, is a finished pass. The shared loop stores that the same way a first run does, and the spec says a finished pass replaces the note.
+- `[false]` `[reject]` Each pass spends from zero, and only a finished pass writes `spendUsd`. That is the frozen rule, including a second click.
+- `[false]` `[reject]` The replacement success test's `toHaveBeenCalledWith` reads `spendUsd` after the update mock copies it onto the row. The same test then requires `row.spendUsd.equals("0.002")`, which is the spend from two priced calls.
+- `[low]` `[reject]` The button does not refresh on 409 or 500, so a stop leaves the sentences already on screen. Those are the previous sentences. A finished pass still refreshes.
+- `[false]` `[reject]` With the hold on, the Tuesday send still drops commentary lines after `runCommentary` returns. The matrix requires that return to be the stored sentences and to skip the model. Both still happen.
+- `[low]` `[reject]` Same overlapping-update claim as the id-only write. A second finished pass can replace the first. That needs two in-flight clicks, and the stored result is still a finished note.
+- `[medium]` `[patch]` `replaceCompletedCommentary` calls `ensureLeaguePersons`, and no replacement test asserts that call. Deleting it would still pass the replacement tests, and scored picks with no league person would stay out of the pass.
 
 ## Design Notes
 

@@ -32,15 +32,20 @@ function line(overrides: Partial<CommentaryLine> = {}): CommentaryLine {
 
 describe("confirmCommentaryLines", () => {
   it("drops a comma form of the production template when the cell matches", () => {
-    const sentence = "Kyle Wilson won in 2026, week 6, playing for NE with 1 points.";
-    expect(confirmCommentaryLines([line({ sentence })], [alice], digest)).toEqual([]);
+    const sentence = "Kyle Wilson won in 2024, week 6, playing for NE with 1 points.";
+    const prior: CommentaryWeekViewRow = { ...alice, year: 2024 };
+    expect(confirmCommentaryLines([line({ sentence, year: 2024 })], [prior], digest)).toEqual([]);
   });
 
   it("drops a tied single-result template when the cell matches", () => {
-    const sentence = "Kyle Wilson tied in 2026 week 6 playing for NE with 0 points.";
-    const tied: CommentaryWeekViewRow = { ...alice, outcome: "TIE", points: 0 };
+    const sentence = "Kyle Wilson tied in 2024 week 6 playing for NE with 0 points.";
+    const tied: CommentaryWeekViewRow = { ...alice, year: 2024, outcome: "TIE", points: 0 };
     expect(
-      confirmCommentaryLines([line({ sentence, outcome: "TIE", points: 0 })], [tied], digest),
+      confirmCommentaryLines(
+        [line({ sentence, year: 2024, outcome: "TIE", points: 0 })],
+        [tied],
+        digest,
+      ),
     ).toEqual([]);
   });
 
@@ -54,15 +59,20 @@ describe("confirmCommentaryLines", () => {
   });
 
   it("drops the production single-result template when the cell matches", () => {
-    const production = "Kyle Wilson won in 2026 week 6 playing for NE with 1 points.";
-    const singular = "Kyle Wilson won in 2026 week 6 playing for NE with 1 point.";
-    const loss = "Gordo Ariss lost in 2026 week 3 playing for CIN with 0 points.";
-    expect(confirmCommentaryLines([line({ sentence: production })], [alice], digest)).toEqual([]);
-    expect(confirmCommentaryLines([line({ sentence: singular })], [alice], digest)).toEqual([]);
+    const production = "Kyle Wilson won in 2024 week 6 playing for NE with 1 points.";
+    const singular = "Kyle Wilson won in 2024 week 6 playing for NE with 1 point.";
+    const loss = "Gordo Ariss lost in 2024 week 3 playing for CIN with 0 points.";
+    const prior: CommentaryWeekViewRow = { ...alice, year: 2024 };
+    expect(
+      confirmCommentaryLines([line({ sentence: production, year: 2024 })], [prior], digest),
+    ).toEqual([]);
+    expect(
+      confirmCommentaryLines([line({ sentence: singular, year: 2024 })], [prior], digest),
+    ).toEqual([]);
     expect(
       confirmCommentaryLines(
-        [line({ sentence: loss, outcome: "LOSS", points: 0, team: "CIN", week: 3 })],
-        [{ ...alice, week: 3, outcome: "LOSS", points: 0, teamAbbreviation: "CIN" }],
+        [line({ sentence: loss, year: 2024, outcome: "LOSS", points: 0, team: "CIN", week: 3 })],
+        [{ ...prior, week: 3, outcome: "LOSS", points: 0, teamAbbreviation: "CIN" }],
         digest,
       ),
     ).toEqual([]);
@@ -303,6 +313,43 @@ describe("confirmCommentaryLines", () => {
         digest,
       ),
     ).toEqual([]);
+  });
+
+  it("keeps a scored template that also names a second past year on the view", () => {
+    const sentence =
+      "Colin Heritage-Green scored 2 points on CLE in week 8 of 2024, and again in 2022.";
+    const y2024: CommentaryWeekViewRow = {
+      ...alice,
+      personId: "person-colin",
+      year: 2024,
+      week: 8,
+      teamAbbreviation: "CLE",
+    };
+    const y2022: CommentaryWeekViewRow = { ...y2024, year: 2022 };
+    expect(
+      confirmCommentaryLines(
+        [line({ sentence, personId: y2024.personId, year: 2024, week: 8, team: "CLE" })],
+        [y2024, y2022],
+        digest,
+      ),
+    ).toEqual([sentence]);
+  });
+
+  it("keeps several players or people scoring on one team in a past year", () => {
+    const players = "Four players scored 2 points on NYG in week 7 of 2024.";
+    const people = "Two people scored 2 points on NYG in week 7 of 2024.";
+    const past: CommentaryWeekViewRow = {
+      ...alice,
+      year: 2024,
+      week: 7,
+      teamAbbreviation: "NYG",
+    };
+    expect(
+      confirmCommentaryLines([line({ sentence: players, year: 2024, week: 7, team: "NYG" })], [past], digest),
+    ).toEqual([players]);
+    expect(
+      confirmCommentaryLines([line({ sentence: people, year: 2024, week: 7, team: "NYG" })], [past], digest),
+    ).toEqual([people]);
   });
 
   it("keeps a past-season pattern that names only 2022 and 2024 and cites week 8", () => {

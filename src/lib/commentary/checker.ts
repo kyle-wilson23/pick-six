@@ -30,7 +30,9 @@ const SCORED_SINGLE_RESULT =
 function loneSingleResultTemplate(sentence: string): boolean {
   if (WIDER_THAN_ONE_RESULT.test(sentence)) return false;
   if (new Set(citedYears(sentence)).size >= 2) return false;
-  return SINGLE_RESULT_TEMPLATE.test(sentence) || SCORED_SINGLE_RESULT.test(sentence);
+  if (SINGLE_RESULT_TEMPLATE.test(sentence)) return true;
+  if (/\b(?:players|people)\b/i.test(sentence)) return false;
+  return SCORED_SINGLE_RESULT.test(sentence);
 }
 
 function sentenceDropped(

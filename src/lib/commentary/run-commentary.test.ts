@@ -62,13 +62,14 @@ import { replaceCompletedCommentary, runCommentary } from "./run-commentary";
 
 const LEAGUE_ID = "league-1";
 const YEAR = 2026;
+const PAST_YEAR = 2024;
 const WEEK = 4;
 
 const view: CommentaryWeekViewRow[] = [
   {
     personId: "person-1",
     userDisplayName: "Alice",
-    year: YEAR,
+    year: PAST_YEAR,
     week: WEEK,
     outcome: "WIN",
     points: 2,
@@ -77,7 +78,7 @@ const view: CommentaryWeekViewRow[] = [
   {
     personId: "person-2",
     userDisplayName: "Bob",
-    year: YEAR,
+    year: PAST_YEAR,
     week: WEEK,
     outcome: "LOSS",
     points: 0,
@@ -86,7 +87,7 @@ const view: CommentaryWeekViewRow[] = [
   {
     personId: "person-3",
     userDisplayName: "Cara",
-    year: YEAR,
+    year: PAST_YEAR,
     week: WEEK,
     outcome: "TIE",
     points: 0,
@@ -173,28 +174,37 @@ describe("runCommentary", () => {
       "Bob lost with the Jets.",
       "Cara tied with Philadelphia.",
     ];
-    const promptView: CommentaryWeekViewRow[] = [
-      ...view,
-      {
-        personId: "person-4",
-        userDisplayName: "Dee",
-        year: YEAR,
-        week: WEEK,
-        outcome: "WIN",
-        points: 1,
-        teamAbbreviation: "DAL",
-      },
-    ];
+    const dee: CommentaryWeekViewRow = {
+      personId: "person-4",
+      userDisplayName: "Dee",
+      year: PAST_YEAR,
+      week: WEEK,
+      outcome: "WIN",
+      points: 1,
+      teamAbbreviation: "DAL",
+    };
+    const digestYearRow: CommentaryWeekViewRow = {
+      personId: "person-troy",
+      userDisplayName: "Troy Wefers",
+      year: YEAR,
+      week: 6,
+      outcome: "WIN",
+      points: 2,
+      teamAbbreviation: "ARI",
+    };
+    const digestYearSentence = "Troy Wefers scored 2 points on ARI in week 6 of 2026.";
+    const promptRows = [...view, dee];
     mocks.loadCommentaryWeekView
-      .mockResolvedValueOnce(promptView)
-      .mockResolvedValueOnce(view);
+      .mockResolvedValueOnce([...promptRows, digestYearRow])
+      .mockResolvedValueOnce([...view, digestYearRow]);
     mocks.generateText.mockResolvedValueOnce(
       modelResult(
         [
           line(view[0], sentences[0]),
           line(view[1], sentences[1]),
           line(view[2], sentences[2]),
-          line(promptView[3], "Dee took Dallas."),
+          line(dee, "Dee took Dallas."),
+          line(digestYearRow, digestYearSentence),
         ],
         1_000,
       ),
@@ -216,13 +226,22 @@ describe("runCommentary", () => {
     );
     expect(result.sentences).not.toContain("Dee took Dallas.");
     expect(row?.sentences).not.toContain("Dee took Dallas.");
+    expect(result.sentences).not.toContain(digestYearSentence);
+    expect(row?.sentences).not.toContain(digestYearSentence);
     const call = mocks.generateText.mock.calls[0][0];
     const prompt = call.prompt as string;
-    expect(prompt).toContain(JSON.stringify(promptView));
+    expect(prompt).toContain(JSON.stringify(promptRows));
+    expect(prompt).not.toContain('"year":2026');
     expect(prompt).toContain("Copy those cells");
     expect(prompt).toContain("Use only these rows.");
     expect(prompt).toContain("The current season is 2026.");
     expect(prompt).toContain("The digest week is 4.");
+    expect(prompt).toContain("Do not write about 2026.");
+    expect(prompt).toContain("That year is context, not a line.");
+    expect(prompt).toContain(
+      "Prefer the digest week in earlier years. A past-season streak, a season high or low, or another pattern may cite a different week.",
+    );
+    expect(prompt).not.toContain("this season only as the latest point");
     expect(prompt).toContain(
       "Troy Wefers won 16 weeks in a row to open 2024, weeks 1 through 16. Week 1 was a 2-point win on NE. He finished with 18 points, the highest total in 2021–2025.",
     );
@@ -233,6 +252,9 @@ describe("runCommentary", () => {
       "Webster Steele picked TB in week 13 in 2022, 2023, and 2024, and won each time.",
     );
     expect(prompt).toContain(
+      "In week 8, Webster Steele scored 2 points on TB in 2022, 2023, and 2024.",
+    );
+    expect(prompt).not.toContain(
       "Through week 11 of 2026 the league already has six 2-point results. 2025 had none in 18 weeks.",
     );
     expect(prompt).toContain("These samples are voice only.");
@@ -278,6 +300,8 @@ describe("runCommentary", () => {
     expect(prompt).toContain(JSON.stringify(history));
     expect(prompt).toContain("The current season is 2019.");
     expect(prompt).toContain("The digest week is 11.");
+    expect(prompt).toContain("Do not write about 2019.");
+    expect(prompt).not.toContain("this season only as the latest point");
     expect(result.sentences).toEqual([sentence]);
     expect(row?.sentences).toEqual([sentence]);
   });
@@ -338,8 +362,8 @@ describe("runCommentary", () => {
     const alreadySaid = "Bob lost every week of 2025.";
     const template = "Kyle Wilson won in 2026 week 6 playing for NE with 1 points.";
     const streak =
-      "Alice won 4 weeks in a row to open 2026, weeks 1 through 4. Week 4 was a 2-point win on BUF.";
-    const later = "Bob's 2026 loss on NYJ is a real pick with no points.";
+      "Alice won 4 weeks in a row to open 2024, weeks 1 through 4. Week 4 was a 2-point win on BUF.";
+    const later = "Bob's 2024 loss on NYJ is a real pick with no points.";
     mocks.findMany.mockResolvedValue([
       { sentences: [QUIET_WEEK_SENTENCE, alreadySaid] },
       { sentences: [alreadySaid] },
@@ -635,8 +659,22 @@ describe("runCommentary", () => {
   });
 
   it("stores the quiet sentence only on a normal finish with zero confirms", async () => {
+    const current: CommentaryWeekViewRow = {
+      personId: "person-troy",
+      userDisplayName: "Troy Wefers",
+      year: YEAR,
+      week: 6,
+      outcome: "WIN",
+      points: 2,
+      teamAbbreviation: "ARI",
+    };
+    const currentSentence = "Troy Wefers scored 2 points on ARI in week 6 of 2026.";
+    mocks.loadCommentaryWeekView.mockResolvedValue([...view, current]);
     mocks.generateText.mockResolvedValueOnce(
-      modelResult([{ ...line(view[0], "The model wrote this."), points: 9 }], 1_000_000),
+      modelResult(
+        [{ ...line(view[0], "The model wrote this."), points: 9 }, line(current, currentSentence)],
+        1_000_000,
+      ),
     );
 
     const result = await runCommentary({
@@ -647,8 +685,10 @@ describe("runCommentary", () => {
 
     expect(result.sentences).toEqual([QUIET_WEEK_SENTENCE]);
     expect(row?.sentences).toEqual([QUIET_WEEK_SENTENCE]);
+    expect(row?.sentences).not.toContain(currentSentence);
     expect(row?.status).toBe(CommentaryRunStatus.COMPLETED);
     expect(mocks.generateText.mock.calls[0][0].prompt).not.toContain(QUIET_WEEK_SENTENCE);
+    expect(mocks.generateText.mock.calls[0][0].prompt).not.toContain('"year":2026');
   });
 
   it("stores a stop and does not call when a price is non-numeric", async () => {

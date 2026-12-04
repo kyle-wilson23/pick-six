@@ -23,17 +23,28 @@ function citedYears(sentence: string): number[] {
   return [...sentence.matchAll(/\b(\d{4})\b/g)].map((match) => Number(match[1]));
 }
 
+/** One person, one week, one year: "scored N points on TEAM in week W of YEAR". */
+const SCORED_SINGLE_RESULT =
+  /\bscored\s+\d+\s+points?\s+on\s+\S+\s+in\s+week\s+\d+\s+of\s+\d{4}\b/i;
+
 function loneSingleResultTemplate(sentence: string): boolean {
   if (WIDER_THAN_ONE_RESULT.test(sentence)) return false;
   if (new Set(citedYears(sentence)).size >= 2) return false;
-  return SINGLE_RESULT_TEMPLATE.test(sentence);
+  if (SINGLE_RESULT_TEMPLATE.test(sentence)) return true;
+  if (/\b(?:players|people)\b/i.test(sentence)) return false;
+  return SCORED_SINGLE_RESULT.test(sentence);
 }
 
-function sentenceDropped(sentence: string, yearsOnView: ReadonlySet<number>): boolean {
+function sentenceDropped(
+  sentence: string,
+  yearsOnView: ReadonlySet<number>,
+  digestYear: number,
+): boolean {
   if (sentence.trim() === "") return true;
   if (sentence === QUIET_WEEK_SENTENCE) return true;
   if (BANNED_PHRASE.test(sentence)) return true;
   if (loneSingleResultTemplate(sentence)) return true;
+  if (citedYears(sentence).includes(digestYear)) return true;
   if (!namesFourDigitYear(sentence) && YEAR_COMPARISON.test(sentence)) return true;
   return citedYears(sentence).some((year) => !yearsOnView.has(year));
 }
@@ -55,6 +66,7 @@ function cellKey(personId: string, year: number, week: number): string {
 
 /**
  * Keep a sentence only when person, year, and week hit one row and the cells match.
+ * A cited digest year is dropped, and a sentence that names that year is dropped.
  * The digest week is not a filter. Does not rewrite the sentence and does not pad the list.
  */
 export function confirmCommentaryLines(
@@ -62,7 +74,6 @@ export function confirmCommentaryLines(
   rows: CommentaryWeekViewRow[],
   digest: { year: number; week: number },
 ): string[] {
-  void digest;
   const byCell = new Map<string, CommentaryWeekViewRow>();
   for (const row of rows) {
     const key = cellKey(row.personId, row.year, row.week);
@@ -72,9 +83,10 @@ export function confirmCommentaryLines(
   const confirmed: string[] = [];
   for (const line of lines) {
     if (confirmed.length >= MAX_CONFIRMED) break;
+    if (line.year === digest.year) continue;
     const row = byCell.get(cellKey(line.personId, line.year, line.week));
     if (row == null || !cellsMatch(line, row)) continue;
-    if (sentenceDropped(line.sentence, yearsOnView)) continue;
+    if (sentenceDropped(line.sentence, yearsOnView, digest.year)) continue;
     confirmed.push(line.sentence);
   }
   return confirmed;

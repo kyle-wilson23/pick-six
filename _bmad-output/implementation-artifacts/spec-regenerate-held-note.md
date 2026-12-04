@@ -2,7 +2,7 @@
 title: 'Regenerate the held note from the admin button'
 type: 'feature'
 created: '2026-12-02'
-status: 'in-review'
+status: 'draft'
 route: 'dispatch'
 baseline_commit: '2f230349359cb29a6d17dca5efdf1bdbf03a0bd5'
 review_loop_iteration: 1
@@ -15,18 +15,20 @@ context: []
 
 **Problem:** "Write the held note" does not write a new note when this week already has one. `writeHeldCommentary` deletes only a `STOPPED` row. `runCommentary` then returns the existing row and does not call the model, so a completed note comes back unchanged.
 
-**Approach:** That button deletes this week's completed note, then runs commentary again for the same league, season, and week. The new run starts empty and replaces the stored sentences. A Tuesday send still does not rewrite a row that is already there.
+**Approach:** The button runs a new pass while the completed note stays stored. Only a finished pass replaces that note. A stop, a throw, a crash, or an overlapping Tuesday send still sees the old sentences.
 
 ## Boundaries & Constraints
 
 **Always:**
-- `writeHeldCommentary` deletes this week's `COMPLETED` row, and still deletes a `STOPPED` row, before `runCommentary`.
-- The replacement is a new row: new id, `spendUsd` from 0, model calls until three confirmed lines or the league ceiling, same checker and quiet sentence.
-- Other weeks' stored sentences stay in "Already said." This week's deleted sentences do not.
+- A `COMPLETED` row keeps its status, sentences, and `spendUsd` until the new pass itself completes. The same row is then updated: new sentences, that pass's spend from zero, `stopReason` null, status still `COMPLETED`. The quiet sentence counts as a finished pass and replaces the note.
+- The pass uses the same checker, ceiling, and quiet sentence as any other run. Other weeks' completed sentences stay in "Already said." This week's current sentences do not.
+- A stop or a throw does not write the row. The button reports `NOT_STORED` for a stop, and Weekly Email still shows the old sentences. A throw leaves those sentences in place.
+- A `STOPPED` row is still deleted, then `runCommentary` runs, as today. No row still means a first run. `NO_ACTIVE_WEEK` returns before any delete or model call.
+- The Tuesday send keeps today's rule: an existing row is returned and the model is not called. During a regenerate the row is still `COMPLETED`, so the send returns the old sentences.
 - The button still does not send the digest or change its sent time. Route, superuser gate, and button label stay.
-- If the runner throws and leaves no row, restore the snapshotted row with its own status, sentences, and `spendUsd`. A stored stop replaces the previous note and is returned as `NOT_STORED`. Weekly Email then shows no sentences.
 
 **Never:**
+- Do not delete a `COMPLETED` row, and do not set it to `STARTED` or `STOPPED`, before the new pass completes. A digest that sees `STARTED` would stop the note.
 - Do not change `runCommentary`'s existing-row return. A Tuesday send or retry must still skip the model when that week's row exists.
 - Do not delete or rewrite a `STARTED` row. That race stays deferred.
 - Do not add a confirmation, a new control, or a member-facing surface.
@@ -36,36 +38,39 @@ context: []
 
 | Scenario | Input / State | Expected Output / Behavior | Error Handling |
 |----------|--------------|---------------------------|----------------|
-| Completed note | Row is `COMPLETED` | Delete it, call the model, store a new `COMPLETED` row, page shows the new sentences | A stored stop replaces it and the section goes blank. A throw with nothing stored restores the completed row |
+| Completed note | Row is `COMPLETED` | The row stays until the pass finishes, then its sentences update and the page shows them | A stop or a throw leaves the row unchanged and the old sentences stay on screen |
+| Quiet pass | Completed row, new pass confirms nothing | The quiet sentence replaces the old sentences | N/A |
 | Stopped note | Row is `STOPPED` | Remove it and call the runner, as today | Throw with nothing stored restores it. A stored stop returns `NOT_STORED` |
 | No row | No row this week | First run, model is called | `NO_ACTIVE_WEEK` returns before any delete or model call |
 | In progress | Row is `STARTED` | No delete, no model call. Runner stops it as "unfinished run" | Button reports `NOT_STORED` |
-| Digest send | Any existing row | `runCommentary` does not call the model and does not replace the row | Unchanged |
+| Digest during regenerate | Row still `COMPLETED` | `runCommentary` does not call the model and returns the old sentences | Unchanged |
 
 </frozen-after-approval>
 
 ## Code Map
 
-- `src/lib/commentary/write-held-commentary.ts` — button writer. Loads the row (~48–52), snapshots and deletes only `STOPPED` (~52–56), and `restoreStoppedRow` (~84–108) recreates a missing row as `STOPPED` after a throw. Snapshot a `COMPLETED` row too, delete both statuses, and restore whichever snapshot was taken with its own status. Leave a stored stop in place.
-- `src/lib/commentary/run-commentary.ts` `handleExisting` (~129–145) and `if (existing) return` (~150–159) — leave unchanged. Do not add a regenerate flag.
-- `src/lib/commentary/run-commentary.test.ts` (~501–538) — existing row does not call the model. Must stay passing.
-- `src/lib/email/send-tuesday-digest.ts` (~128–136) — other caller. Still relies on that early return.
-- `src/lib/commentary/write-held-commentary.test.ts` — stopped-row delete assertion (~88–95) must match the wider delete. Add the completed-row case. Digest send stays uncalled.
-- `src/app/api/leagues/[leagueId]/commentary-run/route.ts` — superuser POST. Same JSON. No contract change.
-- `src/components/admin/WriteHeldCommentaryButton.tsx` — posts and refreshes on a completed body. No UI change.
-- `src/app/(app)/leagues/[leagueId]/admin/page.tsx` (~220–228) — button only for the superuser while `commentaryDebug` is on. `heldCommentarySentences` shows a completed run and hides every other status.
-- `prisma/schema.prisma` `CommentaryRun` (~433–448) — one row per league, season, and week. No migration.
+- `src/lib/commentary/write-held-commentary.ts` — button writer. Today it snapshots only a `STOPPED` row (~52), deletes only that status (~54–56), calls `runCommentary` (~59), and `restoreStoppedRow` (~84–108) puts a stopped row back after a throw. For `COMPLETED`, do not delete and do not call that early-return path. Call a pass that leaves the row alone until it completes, then update that row. A stop or a throw returns without that update.
+- `src/lib/commentary/run-commentary.ts` — `handleExisting` (~129–145) and `if (existing) return` (~150–159) stay the digest behavior. Reuse the loop after that return: ceiling, `generateText`, `confirmCommentaryLines`, `QUIET_WEEK_SENTENCE`, and `earlierKeptSentences` (~94–108). Pass the completed row's id into `earlierKeptSentences` so this week's sentences are excluded. Do not call `finishStopped` (~111–127) or the mid-loop `update` (~267–270) on that row. Those writes are what would replace the note before the pass completes.
+- `src/lib/commentary/run-commentary.test.ts` (~501–538) — an existing row does not call the model. Must stay passing, and the default call must keep that return.
+- `src/lib/commentary/write-held-commentary.test.ts` — add the completed-row cases: success updates sentences and does not delete first; a stop and a throw leave the previous sentences; no digest send. Stopped-row behavior stays.
+- `src/lib/email/send-tuesday-digest.ts` (~128–136) — still calls `runCommentary` with no extra argument.
+- `src/app/api/leagues/[leagueId]/commentary-run/route.ts` — same JSON. No contract change.
+- `src/components/admin/WriteHeldCommentaryButton.tsx` — refreshes only after a completed body. A `NOT_STORED` response leaves the server-rendered sentences, which are still the old note. No UI change.
+- `src/lib/commentary/digest-sentences.ts` `heldCommentarySentences` — a completed run's sentences stay visible. Do not change it.
+- `prisma/schema.prisma` `CommentaryRun` (~433–448) — one row per league, season, and week. No migration. The completed row has to stay that row for the whole pass.
 
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `src/lib/commentary/write-held-commentary.ts` -- delete this week's `COMPLETED` row as well as a `STOPPED` row before `runCommentary`, and restore that snapshot with its own status only when the runner throws and leaves no row -- a second click writes a new note, and a stored stop replaces the old one
-- [ ] `src/lib/commentary/write-held-commentary.test.ts` -- assert a completed row is removed before the runner, the runner is called, no digest is sent, a throw restores the completed row, and a stored stop does not -- the mock must not hide the early return
-- [ ] `src/lib/commentary/run-commentary.test.ts` -- re-run the existing-row test without editing the runner -- the Tuesday send still does not rewrite
+- [ ] `src/lib/commentary/run-commentary.ts` -- add a pass the button can call for a `COMPLETED` row that spends from zero and writes that row only when the pass completes -- the digest call still returns an existing row with no model call
+- [ ] `src/lib/commentary/write-held-commentary.ts` -- on a completed row, call that pass and skip the delete; keep today's delete-and-run for a stopped row -- a second click writes a new note without clearing the week first
+- [ ] `src/lib/commentary/write-held-commentary.test.ts` -- cover a finished pass replacing sentences, a stop and a throw leaving them, no digest send, and the existing stopped-row cases -- the mock must not hide an early return that skips the model
+- [ ] `src/lib/commentary/run-commentary.test.ts` -- re-run the existing-row test without changing that return -- the Tuesday send still does not rewrite
 
 **Acceptance Criteria:**
-- Given this week's held note is completed, when the superuser clicks "Write the held note," then that note is discarded, the model runs again from an empty spend, and Weekly Email shows the new sentences.
-- Given the Tuesday digest runs for a week that already has a row, when that send calls the runner, then the model is not called and the row is not replaced.
+- Given this week's held note is completed, when the superuser clicks "Write the held note" and the new pass finishes, then Weekly Email shows the new sentences and the old ones are gone.
+- Given that pass stops or throws, when the click returns, then Weekly Email still shows the previous sentences.
+- Given the Tuesday digest runs while a completed note is still stored, when that send calls the runner, then the model is not called and the row is not replaced.
 - Given this week's row is `STARTED`, when the button is clicked, then that row is not deleted and the model is not called.
 
 ## Implementation Notes
@@ -74,8 +79,13 @@ context: []
 - The button refreshes on `NOT_STORED` so Weekly Email reloads. `heldCommentarySentences` hides a stopped run, so the section goes blank. A `NO_ACTIVE_WEEK` rejection still does not refresh.
 - `runCommentary` is unchanged. Delete and restore are separate statements, so a crash between them can drop the snapshotted note.
 - Review loop 1 reverted that implementation. The week has no row between the delete and the new insert, and the spec does not say what a crash or an overlapping Tuesday send should do in that gap.
+- The choice is to keep the completed note until a finished pass replaces it. Do not delete that row first, and do not mark it `STARTED`.
 
 ## Spec Change Log
+
+### 2026-12-03
+
+The empty-week gap is closed by keeping the completed row until the new pass is stored. A stop or a throw leaves it. The earlier delete-first rule, including restore-only-on-throw, no longer applies. KEEP: the Tuesday send still returns an existing row without a model call. KEEP: a `STARTED` row is not deleted.
 
 ## Review Triage Log
 
@@ -96,9 +106,9 @@ context: []
 
 ## Design Notes
 
-Epic 10.2 keeps the Tuesday send idempotent by returning the existing row. The button is the only caller allowed to clear that row first. Clearing it in `writeHeldCommentary`, not inside `runCommentary`, leaves the send path alone. `deferred-work.md` already records the `STARTED` race; this spec does not touch it.
+One row exists per league, season, and week. Leaving that row `COMPLETED` is what keeps the old note visible to the page and to the Tuesday send. The send's early return must stay. The new pass therefore cannot go through that return, and it cannot mark the row `STARTED`: `handleExisting` would turn that into "unfinished run" and drop the note. Writes from `finishStopped` and the mid-loop update hit the same row, so the pass keeps its sentences in memory and updates the row once, when the pass completes. `deferred-work.md` still owns the `STARTED` race.
 
 ## Verification
 
 **Commands:**
-- `npm test -- src/lib/commentary/write-held-commentary.test.ts src/lib/commentary/run-commentary.test.ts` -- expected: both pass, including a completed-row regenerate case and the unchanged existing-row case
+- `npm test -- src/lib/commentary/write-held-commentary.test.ts src/lib/commentary/run-commentary.test.ts` -- expected: both pass, including a completed-row replacement that leaves the previous sentences on a stop or a throw, and the unchanged existing-row case

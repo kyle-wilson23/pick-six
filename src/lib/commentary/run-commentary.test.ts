@@ -723,6 +723,10 @@ describe("runCommentary", () => {
     });
 
     expect(mocks.create).not.toHaveBeenCalled();
+    expect(mocks.ensureLeaguePersons).toHaveBeenCalledWith(LEAGUE_ID);
+    expect(mocks.ensureLeaguePersons.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.generateText.mock.invocationCallOrder[0],
+    );
     expect(mocks.generateText).toHaveBeenCalledTimes(2);
     expect(mocks.findMany).toHaveBeenCalledWith({
       where: {

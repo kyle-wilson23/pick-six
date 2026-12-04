@@ -44,13 +44,13 @@ describe("confirmCommentaryLines", () => {
     ).toEqual([]);
   });
 
-  it("keeps a longer sentence that names a second year", () => {
+  it("drops a longer sentence that names the digest year beside an earlier year", () => {
     const sentence =
       "Kyle Wilson won in 2026 week 6 playing for NE with 1 points, and he did the same in 2024.";
     const prior: CommentaryWeekViewRow = { ...alice, year: 2024, week: 6 };
-    expect(confirmCommentaryLines([line({ sentence })], [alice, prior], digest)).toEqual([
-      sentence,
-    ]);
+    expect(
+      confirmCommentaryLines([line({ sentence, year: 2024, week: 6 })], [alice, prior], digest),
+    ).toEqual([]);
   });
 
   it("drops the production single-result template when the cell matches", () => {
@@ -86,35 +86,45 @@ describe("confirmCommentaryLines", () => {
     ).toEqual([]);
   });
 
-  it("keeps a matching streak sentence unchanged", () => {
+  it("drops a streak sentence that names the digest year", () => {
     const streak =
       "Alice won 4 weeks in a row to open 2026, weeks 1 through 4. Week 4 was a 2-point win on BUF.";
-    expect(confirmCommentaryLines([line({ sentence: streak })], [alice], digest)).toEqual([streak]);
+    expect(confirmCommentaryLines([line({ sentence: streak })], [alice], digest)).toEqual([]);
+  });
+
+  it("keeps a past-season streak that names only an earlier year", () => {
+    const streak =
+      "Alice won 4 weeks in a row to open 2024, weeks 1 through 4. Week 7 was a 2-point win on BUF.";
+    const past: CommentaryWeekViewRow = { ...alice, year: 2024, week: 7 };
+    expect(
+      confirmCommentaryLines([line({ sentence: streak, year: 2024, week: 7 })], [past], digest),
+    ).toEqual([streak]);
   });
 
   it("drops a bad sentence and does not rewrite it", () => {
+    const past: CommentaryWeekViewRow = { ...alice, year: 2024 };
     const bad = [
       "That belongs in the league history books.",
       "An all-time finish for Alice.",
       "Better than last year.",
     ];
     const confirmed = confirmCommentaryLines(
-      bad.map((sentence) => line({ sentence })),
-      [alice],
+      bad.map((sentence) => line({ sentence, year: 2024 })),
+      [past],
       digest,
     );
     expect(confirmed).toEqual([]);
   });
 
-  it("keeps a named comparison whose years were read", () => {
+  it("drops a comparison that names the digest year beside an earlier year", () => {
     const sentence = "Alice's 2024 win showed up again in 2026.";
     const prior: CommentaryWeekViewRow = { ...alice, year: 2024, week: 1 };
-    expect(confirmCommentaryLines([line({ sentence })], [alice, prior], digest)).toEqual([
-      sentence,
-    ]);
+    expect(
+      confirmCommentaryLines([line({ sentence, year: 2024, week: 1 })], [alice, prior], digest),
+    ).toEqual([]);
   });
 
-  it("keeps Alice's 2026 cell when 2024 is only on another person", () => {
+  it("drops Alice's digest-year cell when 2024 is only on another person", () => {
     const sentence = "Alice's 2024 win showed up again in 2026.";
     const bob: CommentaryWeekViewRow = {
       ...alice,
@@ -123,12 +133,13 @@ describe("confirmCommentaryLines", () => {
       year: 2024,
       week: 1,
     };
-    expect(confirmCommentaryLines([line({ sentence })], [alice, bob], digest)).toEqual([sentence]);
+    expect(confirmCommentaryLines([line({ sentence })], [alice, bob], digest)).toEqual([]);
   });
 
   it("drops an unread year and does not rewrite it", () => {
-    const sentence = "Alice's 2019 win showed up again in 2026.";
-    expect(confirmCommentaryLines([line({ sentence })], [alice], digest)).toEqual([]);
+    const sentence = "Alice's 2019 win showed up again in 2024.";
+    const past: CommentaryWeekViewRow = { ...alice, year: 2024 };
+    expect(confirmCommentaryLines([line({ sentence, year: 2024 })], [past], digest)).toEqual([]);
   });
 
   it("drops a person, year, and week that the view does not contain", () => {
@@ -167,28 +178,30 @@ describe("confirmCommentaryLines", () => {
   });
 
   it("matches a missing team only when the line names no team", () => {
-    const row: CommentaryWeekViewRow = { ...alice, teamAbbreviation: null };
+    const row: CommentaryWeekViewRow = { ...alice, year: 2024, teamAbbreviation: null };
     const sentence = "Alice's result had no team.";
-    expect(confirmCommentaryLines([line({ sentence, team: null })], [row], digest)).toEqual([
-      sentence,
-    ]);
-    expect(confirmCommentaryLines([line({ sentence, team: undefined })], [row], digest)).toEqual([
-      sentence,
-    ]);
-    expect(confirmCommentaryLines([line({ team: "BUF" })], [row], digest)).toEqual([]);
+    expect(
+      confirmCommentaryLines([line({ sentence, year: 2024, team: null })], [row], digest),
+    ).toEqual([sentence]);
+    expect(
+      confirmCommentaryLines([line({ sentence, year: 2024, team: undefined })], [row], digest),
+    ).toEqual([sentence]);
+    expect(confirmCommentaryLines([line({ year: 2024, team: "BUF" })], [row], digest)).toEqual([]);
   });
 
   it("keeps at most three confirmed sentences", () => {
+    const past: CommentaryWeekViewRow = { ...alice, year: 2024 };
     const rows: CommentaryWeekViewRow[] = [
-      alice,
-      { ...alice, personId: "p2" },
-      { ...alice, personId: "p3" },
-      { ...alice, personId: "p4" },
+      past,
+      { ...past, personId: "p2" },
+      { ...past, personId: "p3" },
+      { ...past, personId: "p4" },
     ];
     const confirmed = confirmCommentaryLines(
       rows.map((row, index) =>
         line({
           personId: row.personId,
+          year: 2024,
           sentence: `Line ${index}.`,
         }),
       ),
@@ -199,36 +212,133 @@ describe("confirmCommentaryLines", () => {
   });
 
   it("does not pad a single match out to three lines", () => {
+    const past: CommentaryWeekViewRow = { ...alice, year: 2024 };
     const sentence = "Alice took Buffalo for two.";
     const confirmed = confirmCommentaryLines(
-      [line({ sentence }), line({ points: 0 }), line({ personId: "missing" })],
-      [alice],
+      [
+        line({ sentence, year: 2024 }),
+        line({ sentence, year: 2024, points: 0 }),
+        line({ sentence, year: 2024, personId: "missing" }),
+      ],
+      [past],
       digest,
     );
     expect(confirmed).toEqual([sentence]);
   });
 
   it("drops a cell mismatch", () => {
+    const past: CommentaryWeekViewRow = { ...alice, year: 2024 };
     expect(
       confirmCommentaryLines(
         [
-          line({ outcome: "LOSS" }),
-          line({ points: 1 }),
-          line({ team: "NYJ" }),
-          line({ team: undefined }),
+          line({ year: 2024, outcome: "LOSS" }),
+          line({ year: 2024, points: 1 }),
+          line({ year: 2024, team: "NYJ" }),
+          line({ year: 2024, team: undefined }),
         ],
-        [alice],
+        [past],
         digest,
       ),
     ).toEqual([]);
   });
 
-  it("drops the quiet-week sentence and keeps a this-year sentence", () => {
+  it("drops the quiet-week sentence and a this-year sentence", () => {
     const sentence = "Alice did it this year.";
+    const past: CommentaryWeekViewRow = { ...alice, year: 2024 };
     expect(
       confirmCommentaryLines(
-        [line({ sentence: QUIET_WEEK_SENTENCE }), line({ sentence })],
-        [alice],
+        [line({ sentence: QUIET_WEEK_SENTENCE, year: 2024 }), line({ sentence })],
+        [alice, past],
+        digest,
+      ),
+    ).toEqual([]);
+  });
+
+  it("drops a cited digest-year cell when the sentence does not name the year", () => {
+    const sentence = "Alice took Buffalo for two.";
+    expect(confirmCommentaryLines([line({ sentence })], [alice], digest)).toEqual([]);
+  });
+
+  it("drops a current-season score on the digest year", () => {
+    const sentence = "Troy Wefers scored 2 points on ARI in week 6 of 2026.";
+    const troy: CommentaryWeekViewRow = {
+      ...alice,
+      personId: "person-troy",
+      userDisplayName: "Troy Wefers",
+      year: 2026,
+      week: 6,
+      teamAbbreviation: "ARI",
+    };
+    expect(
+      confirmCommentaryLines(
+        [line({ sentence, personId: troy.personId, year: 2026, week: 6, team: "ARI" })],
+        [troy],
+        digest,
+      ),
+    ).toEqual([]);
+  });
+
+  it("drops a current-season pattern that names the digest year", () => {
+    const sentence = "In week 7 of 2026, four players scored 2 points on NYG.";
+    const row: CommentaryWeekViewRow = { ...alice, week: 7, teamAbbreviation: "NYG" };
+    expect(
+      confirmCommentaryLines([line({ sentence, week: 7, team: "NYG" })], [row], digest),
+    ).toEqual([]);
+  });
+
+  it("drops a lone past score of one person in one week of one year", () => {
+    const sentence = "Colin Heritage-Green scored 2 points on CLE in week 8 of 2024.";
+    const colin: CommentaryWeekViewRow = {
+      ...alice,
+      personId: "person-colin",
+      userDisplayName: "Colin Heritage-Green",
+      year: 2024,
+      week: 8,
+      teamAbbreviation: "CLE",
+    };
+    expect(
+      confirmCommentaryLines(
+        [line({ sentence, personId: colin.personId, year: 2024, week: 8, team: "CLE" })],
+        [colin],
+        digest,
+      ),
+    ).toEqual([]);
+  });
+
+  it("keeps a past-season pattern that names only 2022 and 2024 and cites week 8", () => {
+    const week8 = { year: 2026, week: 8 };
+    const sentence = "In week 8, Webster Steele scored 2 points on TB in 2022 and 2024.";
+    const y2024: CommentaryWeekViewRow = {
+      ...alice,
+      year: 2024,
+      week: 8,
+      points: 2,
+      teamAbbreviation: "TB",
+    };
+    const y2022: CommentaryWeekViewRow = { ...y2024, year: 2022 };
+    const current: CommentaryWeekViewRow = { ...y2024, year: 2026 };
+    expect(
+      confirmCommentaryLines(
+        [line({ sentence, year: 2024, week: 8, points: 2, team: "TB" })],
+        [current, y2022, y2024],
+        week8,
+      ),
+    ).toEqual([sentence]);
+  });
+
+  it("keeps a multi-year scored pattern unchanged", () => {
+    const sentence = "In week 8, Webster Steele scored 2 points on TB in 2022, 2023, and 2024.";
+    const base: CommentaryWeekViewRow = {
+      ...alice,
+      year: 2024,
+      week: 8,
+      points: 2,
+      teamAbbreviation: "TB",
+    };
+    expect(
+      confirmCommentaryLines(
+        [line({ sentence, year: 2024, week: 8, points: 2, team: "TB" })],
+        [{ ...base, year: 2022 }, { ...base, year: 2023 }, base],
         digest,
       ),
     ).toEqual([sentence]);
@@ -238,8 +348,8 @@ describe("confirmCommentaryLines", () => {
     const prior: CommentaryWeekViewRow = { ...alice, year: 2024, week: 1 };
     expect(
       confirmCommentaryLines(
-        [line({ sentence: "This is league history from 2024." })],
-        [alice, prior],
+        [line({ sentence: "This is league history from 2024.", year: 2024, week: 1 })],
+        [prior],
         digest,
       ),
     ).toEqual([]);

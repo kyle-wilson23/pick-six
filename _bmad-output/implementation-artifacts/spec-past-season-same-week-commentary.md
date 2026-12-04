@@ -2,8 +2,9 @@
 title: 'Past-season same-week commentary'
 type: 'feature'
 created: '2026-12-03'
-status: 'draft'
+status: 'in-progress'
 route: 'dispatch'
+baseline_commit: '60eeedbb6ff802fd418d63537e2c4573913aa286'
 review_loop_iteration: 0
 context:
   - '{project-root}/_bmad-output/implementation-artifacts/spec-deeper-historical-weekly-facts.md'
@@ -50,10 +51,10 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `src/lib/commentary/run-commentary.ts` -- Tell the model the digest year is off limits, omit that year from the prompt JSON, prefer the digest week in earlier years, and replace the 2026 sample.
-- [ ] `src/lib/commentary/checker.ts` -- Drop a digest-year citation, a sentence that names the digest year, and a lone "scored N points on TEAM in week W of YEAR".
-- [ ] `src/lib/commentary/checker.test.ts` -- Cover the matrix rows that the checker decides. Keep cell-mismatch, banned-phrase, unread-year, cap, and quiet-line coverage.
-- [ ] `src/lib/commentary/run-commentary.test.ts` -- Cover the prompt JSON, the retired sample, and a digest-year line that is not stored. Keep the spend, cap, and retry assertions on past-year rows.
+- [x] `src/lib/commentary/run-commentary.ts` -- Tell the model the digest year is off limits, omit that year from the prompt JSON, prefer the digest week in earlier years, and replace the 2026 sample.
+- [x] `src/lib/commentary/checker.ts` -- Drop a digest-year citation, a sentence that names the digest year, and a lone "scored N points on TEAM in week W of YEAR".
+- [x] `src/lib/commentary/checker.test.ts` -- Cover the matrix rows that the checker decides. Keep cell-mismatch, banned-phrase, unread-year, cap, and quiet-line coverage.
+- [x] `src/lib/commentary/run-commentary.test.ts` -- Cover the prompt JSON, the retired sample, and a digest-year line that is not stored. Keep the spend, cap, and retry assertions on past-year rows.
 
 **Acceptance Criteria:**
 - Given rows from the digest year and an earlier year, when the prompt is built, then the JSON has only the earlier year, names the digest week, and does not allow the current season as a line.
@@ -62,6 +63,10 @@ context:
 - Given 3 kept lines or spend at the ceiling, when the loop checks, then it does not call the model again.
 
 ## Implementation Notes
+
+- `commentaryPrompt` names the digest year and week, forbids writing about that year, prefers the digest week in earlier years, and omits digest-year rows from the row JSON. The 2026 comparison sample is replaced by the multi-year week-8 line. The latest-point allowance is gone. `loadCommentaryWeekView` is unchanged, and the checker still receives every loaded row.
+- `confirmCommentaryLines` drops a cited digest year and a sentence that names that year. A lone "scored N points on TEAM in week W of YEAR" is dropped. A past-season line whose week differs from the digest week is kept. A kept sentence is stored unchanged.
+- `npm test`: 168 files, 1106 tests passed.
 
 ## Spec Change Log
 

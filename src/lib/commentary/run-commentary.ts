@@ -48,7 +48,7 @@ const VOICE_SAMPLES = [
   "Troy Wefers won 16 weeks in a row to open 2024, weeks 1 through 16. Week 1 was a 2-point win on NE. He finished with 18 points, the highest total in 2021–2025.",
   "In 2022 week 10, four players scored 2 points on WAS. That is the only week in 2021–2025 with four 2-point results.",
   "Webster Steele picked TB in week 13 in 2022, 2023, and 2024, and won each time.",
-  "Through week 11 of 2026 the league already has six 2-point results. 2025 had none in 18 weeks.",
+  "In week 8, Webster Steele scored 2 points on TB in 2022, 2023, and 2024.",
 ] as const;
 
 const REJECTED_SINGLE_RESULT = "Webster Steele won in 2024 week 13 on TB for 1 point.";
@@ -69,14 +69,17 @@ function commentaryPrompt(args: {
   kept: readonly string[];
   dropped: readonly string[];
 }): string {
+  const rows = args.rows.filter((row) => row.year !== args.digestYear);
   return [
     "Each line needs the sentence plus personId, year, week, outcome, points, and team. Copy those cells from these rows. Copy teamAbbreviation into team.",
     "Use only these rows.",
     `The current season is ${args.digestYear}. The digest week is ${args.digestWeek}.`,
+    `Do not write about ${args.digestYear}. That year is context, not a line.`,
+    "Prefer the digest week in earlier years. A past-season streak, a season high or low, or another pattern may cite a different week.",
     "Name only years present in these rows.",
     'Write "1 point" or "2 points."',
     "The three kept sentences use different shapes. Do not write three sentences that share a shape.",
-    "A worthwhile line is one of: a streak with its weeks; a season point total that is the high or the low in the loaded years; several people scoring 2 on the same team in one week; the same person, team, and week across named years; who has the most 2-point weeks; a year with no 2-point week, beside the other years' counts; a bad season of real picks; a repeated team-and-week with mixed results; this season only as the latest point of a pattern that names an earlier year. A week with no team can be included when its count is stated.",
+    "A worthwhile line is one of: a streak with its weeks; a season point total that is the high or the low in the loaded years; several people scoring 2 on the same team in one week; the same person, team, and week across named years; who has the most 2-point weeks; a year with no 2-point week, beside the other years' counts; a bad season of real picks; a repeated team-and-week with mixed results. A week with no team can be included when its count is stated.",
     "Whether a line is the only or the highest is your reading of the rows.",
     "These samples are voice only. The names in them are not rows.",
     "Do not copy a sample sentence unless the rows show that event.",
@@ -87,7 +90,7 @@ function commentaryPrompt(args: {
     namedSentences("Kept this run:", args.kept),
     namedSentences("Dropped this run:", args.dropped),
     "Rows:",
-    JSON.stringify(args.rows),
+    JSON.stringify(rows),
   ].join("\n\n");
 }
 

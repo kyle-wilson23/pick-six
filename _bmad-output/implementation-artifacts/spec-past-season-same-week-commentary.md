@@ -2,7 +2,7 @@
 title: 'Past-season same-week commentary'
 type: 'feature'
 created: '2026-12-03'
-status: 'in-progress'
+status: 'done'
 route: 'dispatch'
 baseline_commit: '60eeedbb6ff802fd418d63537e2c4573913aa286'
 review_loop_iteration: 0
@@ -67,10 +67,32 @@ context:
 - `commentaryPrompt` names the digest year and week, forbids writing about that year, prefers the digest week in earlier years, and omits digest-year rows from the row JSON. The 2026 comparison sample is replaced by the multi-year week-8 line. The latest-point allowance is gone. `loadCommentaryWeekView` is unchanged, and the checker still receives every loaded row.
 - `confirmCommentaryLines` drops a cited digest year and a sentence that names that year. A lone "scored N points on TEAM in week W of YEAR" is dropped. A past-season line whose week differs from the digest week is kept. A kept sentence is stored unchanged.
 - `npm test`: 168 files, 1106 tests passed.
+- Review patches: a several-people scored line is kept, the old single-result tests cite a past year, and a two-year scored sentence is kept. `npm test`: 168 files, 1108 tests passed.
 
 ## Spec Change Log
 
 ## Review Triage Log
+
+- `medium` — `SCORED_SINGLE_RESULT` matches "Four players scored 2 points on NYG in week 7 of 2024", so a several-people line is dropped. The prompt still asks for that pattern, and the spec limits the new drop to a lone one-person score.
+- `low` — Other word orders of a one-person score ("in 2024 week 8", "week 8, 2024", "for CLE") are stored. The locked checker rule names one phrase, the Colin sentence, and closing every paraphrase adds a new catalog. Rejected.
+- `false` — `WIDER_THAN_ONE_RESULT` skips the scored template when the sentence says only, highest, lowest, straight, or in a row. That exception is the existing definition of a wider claim, and the new drop was added inside it.
+- `low` — "this year", "this season", and "current season" are stored on a past-year cell. The locked rule drops the digest year's digits and a cited cell from that year. A new phrase list is more than that correction. Rejected.
+- `false` — A named year is checked against the league-wide year set, and a streak is kept from one matching cell. The spec requires one cited cell and does not have the app prove the rest of the sentence.
+- `low` — An all-digest-year view prompts `[]`, and a digest-year line does not consume one of the three slots. Both follow the new skip and the existing quiet-line finish, which a dropped current-season line already exercises. Rejected.
+- `low` — The code map still describes the pre-change prompt and checker. The fix is an edit to this spec. Rejected.
+- `false` — `toContain(JSON.stringify(promptRows))` fails if the digest-year row is appended, because the closing bracket no longer matches. The cited-year drop without naming the year is the checker test "drops a cited digest-year cell when the sentence does not name the year".
+- `low` — A lone score with the week and year before "scored" is stored. Same paraphrase gap as the other word orders. Rejected.
+- `low` — A lone score that omits the word "point" is stored. Same paraphrase gap. Rejected.
+- `low` — A comma between week and year in the scored phrase is stored. Same paraphrase gap. Rejected.
+- `medium` — Same multi-person drop as the first row: "players" or "people" does not exempt the scored template.
+- `low` — Same "this season" phrase gap as the fourth row. Rejected.
+- `low` — A two-digit year is stored. Rows and the prompt use four-digit seasons, and treating `% 100` as a year would also catch points and weeks. Rejected.
+- `low` — A multi-word team in the scored phrase is stored. Cited teams are abbreviations with no spaces. Rejected.
+- `false` — Same wider-claim exception as the third row. A sentence that says "only" or "highest" is the record shape the prompt still asks for.
+- `low` — Same single word-order limit as the second row. The matrix row is the Colin sentence, which the regex drops. Rejected.
+- `low` — Same "current season" phrase on a past cell as the fourth row. Rejected.
+- `medium` — The comma, tied, lost, and playing-for template tests still cite the digest year, so the new year skip drops them before `SINGLE_RESULT_TEMPLATE`. Narrowing that regex would leave those tests green, and a past-year "lost in 2024, week 3, playing for CIN" line would then be stored. Pre-verified.
+- `medium` — Deleting the two-year escape in `loneSingleResultTemplate` still passes. The flipped 2026-and-2024 test is dropped by the digest-year name check, and the new keep sentences do not match the scored template. A two-year scored sentence would then be dropped. Pre-verified.
 
 ## Design Notes
 

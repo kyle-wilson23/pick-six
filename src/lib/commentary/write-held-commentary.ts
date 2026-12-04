@@ -6,7 +6,7 @@ import { buildSubmissionStatus } from "@/lib/admin/build-submission-status";
 import { prisma } from "@/lib/db";
 import { resolveCurrentSeasonForLeague } from "@/lib/league/resolve-current-season";
 
-import { runCommentary } from "./run-commentary";
+import { replaceCompletedCommentary, runCommentary } from "./run-commentary";
 
 export type WrittenHeldCommentary =
   | { ok: false; code: "NO_ACTIVE_WEEK" }
@@ -19,6 +19,14 @@ export type WrittenHeldCommentary =
       sentences: string[];
       stopReason: string | null;
     };
+
+type StoredCommentaryRow = {
+  id: string;
+  status: CommentaryRunStatus;
+  sentences: string[];
+  stopReason: string | null;
+  spendUsd: Prisma.Decimal;
+};
 
 type StoppedCommentaryRow = {
   sentences: string[];
@@ -45,10 +53,25 @@ export async function writeHeldCommentary(args: {
     nflSeasonYear: season.nflSeasonYear,
     weekNumber: payload.weekNumber,
   };
-  const existing = await prisma.commentaryRun.findUnique({
+  const existing: StoredCommentaryRow | null = await prisma.commentaryRun.findUnique({
     where: { leagueId_nflSeasonYear_weekNumber: week },
-    select: { status: true, sentences: true, stopReason: true, spendUsd: true },
+    select: { id: true, status: true, sentences: true, stopReason: true, spendUsd: true },
   });
+  if (existing?.status === CommentaryRunStatus.COMPLETED) {
+    const replaced = await replaceCompletedCommentary({ ...week, runId: existing.id });
+    if (!replaced.stored) {
+      return { ok: false, code: "NOT_STORED", stopReason: replaced.stopReason };
+    }
+    return {
+      ok: true,
+      nflSeasonYear: week.nflSeasonYear,
+      weekNumber: week.weekNumber,
+      status: CommentaryRunStatus.COMPLETED,
+      sentences: replaced.sentences,
+      stopReason: null,
+    };
+  }
+
   const stoppedRow = existing?.status === CommentaryRunStatus.STOPPED ? existing : null;
 
   await prisma.commentaryRun.deleteMany({

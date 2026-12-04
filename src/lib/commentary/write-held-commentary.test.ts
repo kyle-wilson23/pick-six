@@ -7,6 +7,7 @@ const mockDeleteMany = vi.hoisted(() => vi.fn());
 const mockFindUnique = vi.hoisted(() => vi.fn());
 const mockCreate = vi.hoisted(() => vi.fn());
 const mockRunCommentary = vi.hoisted(() => vi.fn());
+const mockReplaceCompleted = vi.hoisted(() => vi.fn());
 const mockSendTuesdayDigest = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/db", () => ({
@@ -30,6 +31,7 @@ vi.mock("@/lib/admin/build-submission-status", () => ({
 
 vi.mock("./run-commentary", () => ({
   runCommentary: (...args: unknown[]) => mockRunCommentary(...args),
+  replaceCompletedCommentary: (...args: unknown[]) => mockReplaceCompleted(...args),
 }));
 
 vi.mock("@/lib/email/send-tuesday-digest", () => ({
@@ -39,9 +41,11 @@ vi.mock("@/lib/email/send-tuesday-digest", () => ({
 import { writeHeldCommentary } from "./write-held-commentary";
 
 const completedRow = {
+  id: "run-1",
   status: CommentaryRunStatus.COMPLETED,
   sentences: ["Alice took Buffalo for two."],
   stopReason: null,
+  spendUsd: "0.2",
 };
 
 describe("writeHeldCommentary", () => {
@@ -51,6 +55,10 @@ describe("writeHeldCommentary", () => {
     mockSubmissionStatus.mockResolvedValue({ weekNumber: 13, participants: [] });
     mockDeleteMany.mockResolvedValue({ count: 1 });
     mockRunCommentary.mockResolvedValue({ sentences: ["Alice took Buffalo for two."] });
+    mockReplaceCompleted.mockResolvedValue({
+      stored: true,
+      sentences: ["replacement that the stopped path must not keep"],
+    });
     mockFindUnique.mockResolvedValue(completedRow);
     mockCreate.mockResolvedValue({});
   });
@@ -106,7 +114,191 @@ describe("writeHeldCommentary", () => {
       sentences: ["Alice took Buffalo for two."],
       stopReason: null,
     });
+    expect(mockReplaceCompleted).not.toHaveBeenCalled();
     expect(mockSendTuesdayDigest).not.toHaveBeenCalled();
+  });
+
+  it("replaces a completed note when the pass finishes and does not delete it first", async () => {
+    const previous = ["Alice took Buffalo for two."];
+    const next = ["Bob lost with the Jets."];
+    let stored: {
+      id: string;
+      status: CommentaryRunStatus;
+      sentences: string[];
+      stopReason: string | null;
+      spendUsd: string;
+    } | null = {
+      id: "run-1",
+      status: CommentaryRunStatus.COMPLETED,
+      sentences: previous,
+      stopReason: null,
+      spendUsd: "0.2",
+    };
+    mockFindUnique.mockImplementation(async () => stored);
+    mockDeleteMany.mockImplementation(async () => {
+      stored = null;
+      return { count: 1 };
+    });
+    mockRunCommentary.mockImplementation(async () => {
+      if (stored != null) {
+        return { sentences: stored.sentences };
+      }
+      stored = {
+        id: "run-2",
+        status: CommentaryRunStatus.COMPLETED,
+        sentences: next,
+        stopReason: null,
+        spendUsd: "0",
+      };
+      return { sentences: next };
+    });
+    mockReplaceCompleted.mockImplementation(async () => {
+      if (stored == null) {
+        throw new Error("replacement pass ran after the completed row was deleted");
+      }
+      stored = { ...stored, sentences: next, stopReason: null, spendUsd: "0.001" };
+      return { stored: true, sentences: next };
+    });
+
+    const written = await writeHeldCommentary({ leagueId: "lg-1", viewerUserId: "u-1" });
+
+    expect(mockDeleteMany).not.toHaveBeenCalled();
+    expect(mockRunCommentary).not.toHaveBeenCalled();
+    expect(mockReplaceCompleted).toHaveBeenCalledWith({
+      leagueId: "lg-1",
+      nflSeasonYear: 2026,
+      weekNumber: 13,
+      runId: "run-1",
+    });
+    expect(written).toEqual({
+      ok: true,
+      nflSeasonYear: 2026,
+      weekNumber: 13,
+      status: CommentaryRunStatus.COMPLETED,
+      sentences: next,
+      stopReason: null,
+    });
+    expect(stored?.sentences).toEqual(next);
+    expect(mockSendTuesdayDigest).not.toHaveBeenCalled();
+  });
+
+  it("leaves the completed sentences when the new pass stops", async () => {
+    const previous = ["Alice took Buffalo for two."];
+    const stored = {
+      id: "run-1",
+      status: CommentaryRunStatus.COMPLETED,
+      sentences: previous,
+      stopReason: null,
+      spendUsd: "0.2",
+    };
+    mockFindUnique.mockImplementation(async () => stored);
+    mockReplaceCompleted.mockResolvedValue({ stored: false, stopReason: "gateway down" });
+
+    await expect(writeHeldCommentary({ leagueId: "lg-1", viewerUserId: "u-1" })).resolves.toEqual({
+      ok: false,
+      code: "NOT_STORED",
+      stopReason: "gateway down",
+    });
+    expect(stored).toEqual({
+      id: "run-1",
+      status: CommentaryRunStatus.COMPLETED,
+      sentences: previous,
+      stopReason: null,
+      spendUsd: "0.2",
+    });
+    expect(mockDeleteMany).not.toHaveBeenCalled();
+    expect(mockRunCommentary).not.toHaveBeenCalled();
+    expect(mockCreate).not.toHaveBeenCalled();
+    expect(mockSendTuesdayDigest).not.toHaveBeenCalled();
+  });
+
+  it("leaves the completed sentences when the new pass throws", async () => {
+    const stored = {
+      id: "run-1",
+      status: CommentaryRunStatus.COMPLETED,
+      sentences: ["Alice took Buffalo for two."],
+      stopReason: null,
+      spendUsd: "0.2",
+    };
+    mockFindUnique.mockImplementation(async () => stored);
+    mockReplaceCompleted.mockRejectedValue(new Error("league not found"));
+
+    await expect(writeHeldCommentary({ leagueId: "lg-1", viewerUserId: "u-1" })).rejects.toThrow(
+      "league not found",
+    );
+    expect(stored).toEqual({
+      id: "run-1",
+      status: CommentaryRunStatus.COMPLETED,
+      sentences: ["Alice took Buffalo for two."],
+      stopReason: null,
+      spendUsd: "0.2",
+    });
+    expect(mockDeleteMany).not.toHaveBeenCalled();
+    expect(mockRunCommentary).not.toHaveBeenCalled();
+    expect(mockCreate).not.toHaveBeenCalled();
+    expect(mockSendTuesdayDigest).not.toHaveBeenCalled();
+  });
+
+  it("does not delete a started row and does not call the model", async () => {
+    let stored: {
+      id: string;
+      status: CommentaryRunStatus;
+      sentences: string[];
+      stopReason: string | null;
+      spendUsd: string;
+    } | null = {
+      id: "run-1",
+      status: CommentaryRunStatus.STARTED,
+      sentences: ["partial"],
+      stopReason: null,
+      spendUsd: "0.1",
+    };
+    mockFindUnique.mockImplementation(async () => stored);
+    mockDeleteMany.mockImplementation(async (args: { where?: { status?: CommentaryRunStatus } }) => {
+      const deletesStopped =
+        args.where?.status === CommentaryRunStatus.STOPPED &&
+        stored?.status === CommentaryRunStatus.STOPPED;
+      if (deletesStopped) {
+        stored = null;
+        return { count: 1 };
+      }
+      return { count: 0 };
+    });
+    mockRunCommentary.mockImplementation(async () => {
+      if (stored?.status !== CommentaryRunStatus.STARTED) {
+        return { sentences: stored?.sentences ?? [] };
+      }
+      stored = { ...stored, status: CommentaryRunStatus.STOPPED, stopReason: "unfinished run" };
+      return { sentences: [] };
+    });
+
+    await expect(writeHeldCommentary({ leagueId: "lg-1", viewerUserId: "u-1" })).resolves.toEqual({
+      ok: false,
+      code: "NOT_STORED",
+      stopReason: "unfinished run",
+    });
+    expect(mockDeleteMany).toHaveBeenCalledWith({
+      where: {
+        leagueId: "lg-1",
+        nflSeasonYear: 2026,
+        weekNumber: 13,
+        status: CommentaryRunStatus.STOPPED,
+      },
+    });
+    expect(mockRunCommentary).toHaveBeenCalledWith({
+      leagueId: "lg-1",
+      nflSeasonYear: 2026,
+      weekNumber: 13,
+    });
+    expect(mockReplaceCompleted).not.toHaveBeenCalled();
+    expect(mockCreate).not.toHaveBeenCalled();
+    expect(stored).toEqual({
+      id: "run-1",
+      status: CommentaryRunStatus.STOPPED,
+      sentences: ["partial"],
+      stopReason: "unfinished run",
+      spendUsd: "0.1",
+    });
   });
 
   it("reports a stopped run instead of a stored note", async () => {

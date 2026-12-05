@@ -102,7 +102,7 @@ describe("loadCommentaryWeekView", () => {
         leagueMembership: {
           select: {
             leaguePerson: { select: { id: true } },
-            user: { select: { name: true, email: true } },
+            user: { select: { name: true, email: true, firstName: true } },
           },
         },
       },
@@ -587,7 +587,7 @@ describe("loadCommentaryWeekView", () => {
         "teamAbbreviation",
       ]),
     );
-    const userSelect = { name: true, email: true };
+    const userSelect = { name: true, email: true, firstName: true };
     expect(mockPickFindMany.mock.calls[0][0].select.leagueMembership.select.user.select).toEqual(
       userSelect,
     );
@@ -650,5 +650,195 @@ describe("loadCommentaryWeekView", () => {
         teamAbbreviation: null,
       },
     ]);
+  });
+
+  it("uses a stored first name, otherwise the first word, and keeps email out", async () => {
+    mockSeasonFindMany.mockResolvedValue([{ nflSeasonYear: 2026 }]);
+    mockPickFindMany.mockResolvedValue([
+      {
+        nflWeekNumber: 4,
+        outcome: "WIN",
+        pointsEarned: 2,
+        team: { abbreviation: "BUF" },
+        season: { nflSeasonYear: 2026 },
+        leagueMembership: {
+          leaguePerson: { id: "person-mary" },
+          user: {
+            name: "Mary Ann Smith",
+            email: "mary@example.com",
+            firstName: " Mary Ann ",
+          },
+        },
+      },
+      {
+        nflWeekNumber: 4,
+        outcome: "LOSS",
+        pointsEarned: 0,
+        team: { abbreviation: "KC" },
+        season: { nflSeasonYear: 2026 },
+        leagueMembership: {
+          leaguePerson: { id: "person-ada" },
+          user: {
+            name: "Ada Lovelace",
+            email: "ada@example.com",
+            firstName: null,
+          },
+        },
+      },
+      {
+        nflWeekNumber: 5,
+        outcome: "TIE",
+        pointsEarned: 0,
+        team: { abbreviation: "PHI" },
+        season: { nflSeasonYear: 2026 },
+        leagueMembership: {
+          leaguePerson: { id: "person-blank" },
+          user: {
+            name: "Ada Lovelace",
+            email: "blank@example.com",
+            firstName: "   ",
+          },
+        },
+      },
+      {
+        nflWeekNumber: 4,
+        outcome: "WIN",
+        pointsEarned: 1,
+        team: { abbreviation: "DAL" },
+        season: { nflSeasonYear: 2026 },
+        leagueMembership: {
+          leaguePerson: { id: "person-email" },
+          user: {
+            name: "pat@example.com",
+            email: "pat@example.com",
+            firstName: null,
+          },
+        },
+      },
+      {
+        nflWeekNumber: 4,
+        outcome: "LOSS",
+        pointsEarned: 0,
+        team: { abbreviation: "NYJ" },
+        season: { nflSeasonYear: 2026 },
+        leagueMembership: {
+          leaguePerson: { id: "person-first-email" },
+          user: {
+            name: "Kyle Wilson",
+            email: "kyle@example.com",
+            firstName: "kyle@example.com",
+          },
+        },
+      },
+    ]);
+    mockBookRowFindMany.mockResolvedValue([
+      {
+        nflSeasonYear: 2024,
+        weekNumber: 1,
+        outcome: "WIN",
+        points: 1,
+        team: { abbreviation: "BUF" },
+        leaguePerson: {
+          id: "person-mary",
+          displayName: "Mary Ann Smith",
+          membership: {
+            user: {
+              name: "Mary Ann Smith",
+              email: "mary@example.com",
+              firstName: "Mary Ann",
+            },
+          },
+        },
+      },
+      {
+        nflSeasonYear: 2023,
+        weekNumber: 2,
+        outcome: "LOSS",
+        points: 0,
+        team: null,
+        leaguePerson: {
+          id: "person-book",
+          displayName: "Ada Lovelace",
+          membership: null,
+        },
+      },
+    ]);
+
+    const rows = await loadCommentaryWeekView({
+      leagueId: LEAGUE_ID,
+      nflSeasonYear: 2026,
+      weekNumber: 4,
+    });
+
+    expect(rows).toEqual([
+      {
+        personId: "person-mary",
+        userDisplayName: "Mary Ann",
+        year: 2026,
+        week: 4,
+        outcome: "WIN",
+        points: 2,
+        teamAbbreviation: "BUF",
+      },
+      {
+        personId: "person-ada",
+        userDisplayName: "Ada",
+        year: 2026,
+        week: 4,
+        outcome: "LOSS",
+        points: 0,
+        teamAbbreviation: "KC",
+      },
+      {
+        personId: "person-blank",
+        userDisplayName: "Ada",
+        year: 2026,
+        week: 5,
+        outcome: "TIE",
+        points: 0,
+        teamAbbreviation: "PHI",
+      },
+      {
+        personId: "person-email",
+        userDisplayName: "Player",
+        year: 2026,
+        week: 4,
+        outcome: "WIN",
+        points: 1,
+        teamAbbreviation: "DAL",
+      },
+      {
+        personId: "person-first-email",
+        userDisplayName: "Kyle",
+        year: 2026,
+        week: 4,
+        outcome: "LOSS",
+        points: 0,
+        teamAbbreviation: "NYJ",
+      },
+      {
+        personId: "person-mary",
+        userDisplayName: "Mary Ann",
+        year: 2024,
+        week: 1,
+        outcome: "WIN",
+        points: 1,
+        teamAbbreviation: "BUF",
+      },
+      {
+        personId: "person-book",
+        userDisplayName: "Ada",
+        year: 2023,
+        week: 2,
+        outcome: "LOSS",
+        points: 0,
+        teamAbbreviation: null,
+      },
+    ]);
+    const json = JSON.stringify(rows);
+    expect(json).not.toContain("Smith");
+    expect(json).not.toContain("Lovelace");
+    expect(json).not.toContain("@");
+    expect(json).not.toContain("lastName");
   });
 });

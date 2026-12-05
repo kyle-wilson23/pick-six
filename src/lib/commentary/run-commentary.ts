@@ -46,6 +46,7 @@ function stopReasonFor(error: unknown): string {
 
 function commentaryPrompt(rows: CommentaryWeekViewRow[]): string {
   return [
+    "Write each sentence in a casual, conversational voice: plain speech, less formal than a news recap. Contractions are allowed. No slang, jokes, or character. Name the person with that row's userDisplayName exactly as written, and no added name.",
     "Each line needs the sentence plus personId, year, week, outcome, points, and team. Copy those cells from these rows. Copy teamAbbreviation into team.",
     "Use only these rows.",
     JSON.stringify(rows),

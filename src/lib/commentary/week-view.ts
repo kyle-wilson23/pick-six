@@ -6,12 +6,24 @@ import { prisma } from "@/lib/db";
 import { leaguePlayerMembershipWhere } from "@/lib/league/player-membership-where";
 import { userDisplayName } from "@/lib/user-display-name";
 
-/** Email and user id stay out of the object the model sees. */
+/** Email, user id, and last name stay out of the object the model sees. */
 const NON_EMAIL_LABEL = "Player";
 
-function commentaryDisplayName(user: { name?: string | null; email: string }): string {
-  const label = userDisplayName(user);
-  return label.includes("@") ? NON_EMAIL_LABEL : label;
+function commentaryPersonLabel(label: string): string {
+  const trimmed = label.trim();
+  if (trimmed.includes("@")) return NON_EMAIL_LABEL;
+  const space = trimmed.search(/\s/);
+  return space === -1 ? trimmed : trimmed.slice(0, space);
+}
+
+function commentaryDisplayName(user: {
+  firstName?: string | null;
+  name?: string | null;
+  email: string;
+}): string {
+  const firstName = user.firstName?.trim() ?? "";
+  if (firstName.length > 0 && !firstName.includes("@")) return firstName;
+  return commentaryPersonLabel(userDisplayName(user));
 }
 
 export type CommentaryWeekViewRow = {
@@ -69,7 +81,7 @@ export async function loadCommentaryWeekView(args: {
             leagueMembership: {
               select: {
                 leaguePerson: { select: { id: true } },
-                user: { select: { name: true, email: true } },
+                user: { select: { name: true, email: true, firstName: true } },
               },
             },
           },
@@ -94,7 +106,7 @@ export async function loadCommentaryWeekView(args: {
             displayName: true,
             membership: {
               select: {
-                user: { select: { name: true, email: true } },
+                user: { select: { name: true, email: true, firstName: true } },
               },
             },
           },
@@ -127,7 +139,7 @@ export async function loadCommentaryWeekView(args: {
       personId: book.leaguePerson.id,
       userDisplayName: membership
         ? commentaryDisplayName(membership.user)
-        : (book.leaguePerson.displayName ?? ""),
+        : commentaryPersonLabel(book.leaguePerson.displayName ?? ""),
       year: book.nflSeasonYear,
       week: book.weekNumber,
       outcome: book.outcome,

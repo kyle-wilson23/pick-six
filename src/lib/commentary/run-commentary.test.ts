@@ -217,7 +217,12 @@ describe("runCommentary", () => {
     const prompt = call.prompt as string;
     expect(prompt).toContain(JSON.stringify(promptView));
     expect(prompt).toContain("Copy those cells");
+    expect(prompt).toContain("Copy teamAbbreviation into team.");
     expect(prompt).toContain("Use only these rows.");
+    expect(prompt).toContain("casual, conversational voice");
+    expect(prompt).toContain("less formal than a news recap");
+    expect(prompt).toContain("that row's userDisplayName exactly as written");
+    expect(prompt).toContain("no added name");
     expect(prompt).not.toMatch(/this week only/i);
     expect(prompt).toContain("Alice");
     expect(prompt).not.toContain("email");
@@ -581,6 +586,29 @@ describe("runCommentary", () => {
     expect(row?.status).toBe(CommentaryRunStatus.STOPPED);
     expect(row?.sentences).toEqual([sentence]);
     expect(row?.stopReason).toBe("model call reported no token spend");
+  });
+
+  it("stores a formal last-name sentence unchanged", async () => {
+    const sentence =
+      "Kyle Wilson secured a victory with the Buffalo Bills, earning two points.";
+    const person: CommentaryWeekViewRow = {
+      ...view[0],
+      userDisplayName: "Kyle",
+    };
+    mocks.loadCommentaryWeekView.mockResolvedValue([person]);
+    mocks.generateText.mockResolvedValueOnce(modelResult([line(person, sentence)], 1_000_000));
+
+    const result = await runCommentary({
+      leagueId: LEAGUE_ID,
+      nflSeasonYear: YEAR,
+      weekNumber: WEEK,
+    });
+
+    expect(result.sentences).toEqual([sentence]);
+    expect(row?.sentences).toEqual([sentence]);
+    const prompt = mocks.generateText.mock.calls[0][0].prompt as string;
+    expect(prompt).toContain('"userDisplayName":"Kyle"');
+    expect(prompt).not.toContain("Wilson");
   });
 
   it("does not call when a concurrent create loses the unique key", async () => {

@@ -237,6 +237,89 @@ describe("runCommentary", () => {
     expect(mocks.loadCommentaryWeekView).toHaveBeenCalledTimes(2);
   });
 
+  it("names the digest season and asks for a past-year range or year-to-date fact first", async () => {
+    const earlier: CommentaryWeekViewRow = {
+      personId: "person-1",
+      userDisplayName: "Alice",
+      year: 2022,
+      week: 1,
+      outcome: "WIN",
+      points: 1,
+      teamAbbreviation: "KC",
+    };
+    const rows = [view[0], earlier];
+    mocks.loadCommentaryWeekView.mockResolvedValue(rows);
+    mocks.generateText.mockResolvedValueOnce(
+      modelResult([line(view[0], "Alice is 3-1 through week 4 of 2026.")], 1_000_000),
+    );
+
+    await runCommentary({
+      leagueId: LEAGUE_ID,
+      nflSeasonYear: YEAR,
+      weekNumber: WEEK,
+    });
+
+    const prompt = mocks.generateText.mock.calls[0][0].prompt as string;
+    expect(prompt).toContain(`The digest season is ${YEAR}, week ${WEEK}.`);
+    expect(prompt).toContain(
+      `a year-to-date record, stat, or fact for ${YEAR} through week ${WEEK}`,
+    );
+    const pastYearAt = prompt.indexOf("a past year");
+    const yearToDateAt = prompt.indexOf("year-to-date");
+    const singleWeekAt = prompt.indexOf("one person's single week compared with previous years");
+    const loneWeekAt = prompt.indexOf("Do not write a lone week");
+    expect(pastYearAt).toBeGreaterThanOrEqual(0);
+    expect(yearToDateAt).toBeGreaterThanOrEqual(0);
+    expect(singleWeekAt).toBeGreaterThan(pastYearAt);
+    expect(singleWeekAt).toBeGreaterThan(yearToDateAt);
+    expect(loneWeekAt).toBeGreaterThan(singleWeekAt);
+    expect(prompt).toContain("only one week and has no such comparison");
+    expect(prompt).toContain("A range is more than one week and may be that whole past season.");
+    expect(prompt).toContain(
+      "A range or year-to-date line still copies personId, year, week, outcome, points, and team from one row inside the span.",
+    );
+    expect(prompt).toContain("Copy those cells");
+    expect(prompt).toContain("Copy teamAbbreviation into team.");
+    expect(prompt).toContain("Use only these rows.");
+    expect(prompt).toContain("casual, conversational voice");
+    expect(prompt).toContain(JSON.stringify(rows));
+    expect(prompt).not.toContain("email");
+  });
+
+  it("stores a past-year range, a single-week comparison, and a lone week unchanged", async () => {
+    const pastYear: CommentaryWeekViewRow = {
+      personId: "person-1",
+      userDisplayName: "Alice",
+      year: 2022,
+      week: 3,
+      outcome: "WIN",
+      points: 1,
+      teamAbbreviation: "KC",
+    };
+    const digestWeek = view[0];
+    const rows = [digestWeek, pastYear];
+    const loneWeek = "Alice took Buffalo in week 4 of 2026.";
+    const comparison = "Alice's week 4 win in 2026 matches her week 4 win in 2022.";
+    const range = "Alice won four of the first six weeks in 2022.";
+    mocks.loadCommentaryWeekView.mockResolvedValue(rows);
+    mocks.generateText.mockResolvedValueOnce(
+      modelResult(
+        [line(digestWeek, loneWeek), line(digestWeek, comparison), line(pastYear, range)],
+        1_000,
+      ),
+    );
+
+    const result = await runCommentary({
+      leagueId: LEAGUE_ID,
+      nflSeasonYear: YEAR,
+      weekNumber: WEEK,
+    });
+
+    expect(result.sentences).toEqual([loneWeek, comparison, range]);
+    expect(row?.sentences).toEqual([loneWeek, comparison, range]);
+    expect(row?.status).toBe(CommentaryRunStatus.COMPLETED);
+  });
+
   it("prompts and stores a row that is not the digest week", async () => {
     const history: CommentaryWeekViewRow = {
       personId: "person-1",

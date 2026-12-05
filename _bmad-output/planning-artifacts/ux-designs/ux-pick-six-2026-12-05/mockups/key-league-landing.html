@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gridiron Gladiators</title>
+<style>
+<!-- /* DESIGN.md Components renew-banner. EXPERIENCE.md CAP-1. */ -->
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  min-height: 100vh;
+  padding: 32px 16px;
+  background: #121212;
+  color: rgba(255, 255, 255, 0.87);
+  font-family: Inter, system-ui, sans-serif;
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+.desktop-frame {
+  width: 960px;
+  max-width: 100%;
+  margin: 0 auto;
+  background: #121212;
+  border: 1px solid #333333;
+  border-radius: 16px;
+  overflow: hidden;
+}
+.page {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 32px 16px;
+}
+h1 {
+  margin: 0 0 24px;
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+h2 {
+  margin: 0 0 12px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.renew-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 24px;
+  padding: 16px;
+  background: rgba(255, 215, 0, 0.1);
+  border: 1px solid #FFD700;
+  border-radius: 16px;
+}
+.banner-label {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+.banner-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.banner-sentence {
+  flex: 1;
+  margin: 0;
+}
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 48px;
+  padding: 0 24px;
+  border: 0;
+  border-radius: 16px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.btn-gold {
+  flex: 0 0 auto;
+  min-width: 200px;
+  background: #FFD700;
+  color: #000000;
+}
+.roster-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.roster-list li {
+  padding: 12px;
+  background: #1E1E1E;
+  border: 1px solid #333333;
+  border-radius: 16px;
+}
+.name { margin: 0; }
+.role {
+  margin: 4px 0 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.60);
+}
+</style>
+</head>
+<body>
+<div class="desktop-frame">
+  <main class="page">
+    <h1>Gridiron Gladiators</h1>
+    <section class="renew-banner" aria-label="Off-season">
+      <p class="banner-label">Off-season</p>
+      <div class="banner-row">
+        <p class="banner-sentence">This season is over. Renew this league for the new season.</p>
+        <button type="button" class="btn btn-gold">Renew league</button>
+      </div>
+    </section>
+    <section aria-labelledby="roster-title">
+      <h2 id="roster-title">Roster</h2>
+      <ul class="roster-list">
+        <li>
+          <p class="name">Mike</p>
+          <p class="role">league admin</p>
+        </li>
+        <li><p class="name">Sarah</p></li>
+        <li><p class="name">Tom</p></li>
+        <li><p class="name">Jessica</p></li>
+      </ul>
+    </section>
+  </main>
+</div>
+</body>
+</html>

@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Renew league banner</title>
+<style>
+<!-- /* DESIGN.md Components renew-banner. EXPERIENCE.md CAP-1 and Responsive. */ -->
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  min-height: 100vh;
+  padding: 32px 16px;
+  background: #0a0a0a;
+  color: rgba(255, 255, 255, 0.87);
+  font-family: Inter, system-ui, sans-serif;
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+.frames {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 32px;
+  align-items: flex-start;
+}
+.frame {
+  background: #121212;
+  border: 1px solid #333333;
+  border-radius: 16px;
+  overflow: hidden;
+}
+.desktop { width: 960px; max-width: 100%; }
+.mobile { width: 390px; max-width: 100%; }
+.caption {
+  margin: 0;
+  padding: 12px 16px;
+  background: #1E1E1E;
+  color: rgba(255, 255, 255, 0.60);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.page { padding: 32px 16px; }
+h1 {
+  margin: 0 0 24px;
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.renew-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  background: rgba(255, 215, 0, 0.1);
+  border: 1px solid #FFD700;
+  border-radius: 16px;
+}
+.banner-label {
+  margin: 0;
+  color: rgba(255, 255, 255, 0.87);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+.banner-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.mobile .banner-row {
+  flex-direction: column;
+  align-items: stretch;
+}
+.banner-sentence { flex: 1; margin: 0; }
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 48px;
+  padding: 0 24px;
+  border: 0;
+  border-radius: 16px;
+  background: #FFD700;
+  color: #000000;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.desktop .btn { flex: 0 0 auto; min-width: 200px; }
+.mobile .btn { width: 100%; }
+</style>
+</head>
+<body>
+<div class="frames">
+  <section class="frame desktop">
+    <p class="caption">Desktop</p>
+    <div class="page">
+      <h1>Gridiron Gladiators</h1>
+      <section class="renew-banner" aria-label="Off-season">
+        <p class="banner-label">Off-season</p>
+        <div class="banner-row">
+          <p class="banner-sentence">This season is over. Renew this league for the new season.</p>
+          <button type="button" class="btn">Renew league</button>
+        </div>
+      </section>
+    </div>
+  </section>
+  <section class="frame mobile">
+    <p class="caption">Mobile</p>
+    <div class="page">
+      <h1>Gridiron Gladiators</h1>
+      <section class="renew-banner" aria-label="Off-season">
+        <p class="banner-label">Off-season</p>
+        <div class="banner-row">
+          <p class="banner-sentence">This season is over. Renew this league for the new season.</p>
+          <button type="button" class="btn">Renew league</button>
+        </div>
+      </section>
+    </div>
+  </section>
+</div>
+</body>
+</html>

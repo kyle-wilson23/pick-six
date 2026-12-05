@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => ({
   ensureLeaguePersons: vi.fn(),
   loadCommentaryWeekView: vi.fn(),
   findUnique: vi.fn(),
+  findMany: vi.fn(),
   create: vi.fn(),
   update: vi.fn(),
   leagueFindUnique: vi.fn(),
@@ -47,6 +48,7 @@ vi.mock("@/lib/db", () => ({
   prisma: {
     commentaryRun: {
       findUnique: (...args: unknown[]) => mocks.findUnique(...args),
+      findMany: (...args: unknown[]) => mocks.findMany(...args),
       create: (...args: unknown[]) => mocks.create(...args),
       update: (...args: unknown[]) => mocks.update(...args),
     },
@@ -56,17 +58,18 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-import { runCommentary } from "./run-commentary";
+import { replaceCompletedCommentary, runCommentary } from "./run-commentary";
 
 const LEAGUE_ID = "league-1";
 const YEAR = 2026;
+const PAST_YEAR = 2024;
 const WEEK = 4;
 
 const view: CommentaryWeekViewRow[] = [
   {
     personId: "person-1",
     userDisplayName: "Alice",
-    year: YEAR,
+    year: PAST_YEAR,
     week: WEEK,
     outcome: "WIN",
     points: 2,
@@ -75,7 +78,7 @@ const view: CommentaryWeekViewRow[] = [
   {
     personId: "person-2",
     userDisplayName: "Bob",
-    year: YEAR,
+    year: PAST_YEAR,
     week: WEEK,
     outcome: "LOSS",
     points: 0,
@@ -84,7 +87,7 @@ const view: CommentaryWeekViewRow[] = [
   {
     personId: "person-3",
     userDisplayName: "Cara",
-    year: YEAR,
+    year: PAST_YEAR,
     week: WEEK,
     outcome: "TIE",
     points: 0,
@@ -138,6 +141,7 @@ describe("runCommentary", () => {
     vi.stubEnv("COMMENTARY_OUTPUT_USD_PER_MILLION", CALLABLE_ENV.COMMENTARY_OUTPUT_USD_PER_MILLION);
     row = null;
     mocks.ensureLeaguePersons.mockResolvedValue(0);
+    mocks.findMany.mockResolvedValue([]);
     mocks.loadCommentaryWeekView.mockResolvedValue(view);
     mocks.findUnique.mockImplementation(async () => row);
     mocks.create.mockImplementation(async ({ data }: { data: Omit<StoredRun, "id"> }) => {
@@ -170,28 +174,37 @@ describe("runCommentary", () => {
       "Bob lost with the Jets.",
       "Cara tied with Philadelphia.",
     ];
-    const promptView: CommentaryWeekViewRow[] = [
-      ...view,
-      {
-        personId: "person-4",
-        userDisplayName: "Dee",
-        year: YEAR,
-        week: WEEK,
-        outcome: "WIN",
-        points: 1,
-        teamAbbreviation: "DAL",
-      },
-    ];
+    const dee: CommentaryWeekViewRow = {
+      personId: "person-4",
+      userDisplayName: "Dee",
+      year: PAST_YEAR,
+      week: WEEK,
+      outcome: "WIN",
+      points: 1,
+      teamAbbreviation: "DAL",
+    };
+    const digestYearRow: CommentaryWeekViewRow = {
+      personId: "person-troy",
+      userDisplayName: "Troy Wefers",
+      year: YEAR,
+      week: 6,
+      outcome: "WIN",
+      points: 2,
+      teamAbbreviation: "ARI",
+    };
+    const digestYearSentence = "Troy Wefers scored 2 points on ARI in week 6 of 2026.";
+    const promptRows = [...view, dee];
     mocks.loadCommentaryWeekView
-      .mockResolvedValueOnce(promptView)
-      .mockResolvedValueOnce(view);
+      .mockResolvedValueOnce([...promptRows, digestYearRow])
+      .mockResolvedValueOnce([...view, digestYearRow]);
     mocks.generateText.mockResolvedValueOnce(
       modelResult(
         [
           line(view[0], sentences[0]),
           line(view[1], sentences[1]),
           line(view[2], sentences[2]),
-          line(promptView[3], "Dee took Dallas."),
+          line(dee, "Dee took Dallas."),
+          line(digestYearRow, digestYearSentence),
         ],
         1_000,
       ),
@@ -213,16 +226,42 @@ describe("runCommentary", () => {
     );
     expect(result.sentences).not.toContain("Dee took Dallas.");
     expect(row?.sentences).not.toContain("Dee took Dallas.");
+    expect(result.sentences).not.toContain(digestYearSentence);
+    expect(row?.sentences).not.toContain(digestYearSentence);
     const call = mocks.generateText.mock.calls[0][0];
     const prompt = call.prompt as string;
-    expect(prompt).toContain(JSON.stringify(promptView));
+    expect(prompt).toContain(JSON.stringify(promptRows));
+    expect(prompt).not.toContain('"year":2026');
     expect(prompt).toContain("Copy those cells");
-    expect(prompt).toContain("Copy teamAbbreviation into team.");
     expect(prompt).toContain("Use only these rows.");
-    expect(prompt).toContain("casual, conversational voice");
-    expect(prompt).toContain("less formal than a news recap");
-    expect(prompt).toContain("that row's userDisplayName exactly as written");
-    expect(prompt).toContain("no added name");
+    expect(prompt).toContain("The current season is 2026.");
+    expect(prompt).toContain("The digest week is 4.");
+    expect(prompt).toContain("Do not write about 2026.");
+    expect(prompt).toContain("That year is context, not a line.");
+    expect(prompt).toContain(
+      "Prefer the digest week in earlier years. A past-season streak, a season high or low, or another pattern may cite a different week.",
+    );
+    expect(prompt).not.toContain("this season only as the latest point");
+    expect(prompt).toContain(
+      "Troy Wefers won 16 weeks in a row to open 2024, weeks 1 through 16. Week 1 was a 2-point win on NE. He finished with 18 points, the highest total in 2021–2025.",
+    );
+    expect(prompt).toContain(
+      "In 2022 week 10, four players scored 2 points on WAS. That is the only week in 2021–2025 with four 2-point results.",
+    );
+    expect(prompt).toContain(
+      "Webster Steele picked TB in week 13 in 2022, 2023, and 2024, and won each time.",
+    );
+    expect(prompt).toContain(
+      "In week 8, Webster Steele scored 2 points on TB in 2022, 2023, and 2024.",
+    );
+    expect(prompt).not.toContain(
+      "Through week 11 of 2026 the league already has six 2-point results. 2025 had none in 18 weeks.",
+    );
+    expect(prompt).toContain("These samples are voice only.");
+    expect(prompt).toContain("Webster Steele won in 2024 week 13 on TB for 1 point.");
+    expect(prompt).toContain("X won in YEAR week N playing for TEAM with P points");
+    expect(prompt).toContain('Write "1 point" or "2 points."');
+    expect(prompt).toContain("different shapes");
     expect(prompt).not.toMatch(/this week only/i);
     expect(prompt).toContain("Alice");
     expect(prompt).not.toContain("email");
@@ -235,89 +274,6 @@ describe("runCommentary", () => {
       mocks.create.mock.invocationCallOrder[0],
     );
     expect(mocks.loadCommentaryWeekView).toHaveBeenCalledTimes(2);
-  });
-
-  it("names the digest season and asks for a past-year range or year-to-date fact first", async () => {
-    const earlier: CommentaryWeekViewRow = {
-      personId: "person-1",
-      userDisplayName: "Alice",
-      year: 2022,
-      week: 1,
-      outcome: "WIN",
-      points: 1,
-      teamAbbreviation: "KC",
-    };
-    const rows = [view[0], earlier];
-    mocks.loadCommentaryWeekView.mockResolvedValue(rows);
-    mocks.generateText.mockResolvedValueOnce(
-      modelResult([line(view[0], "Alice is 3-1 through week 4 of 2026.")], 1_000_000),
-    );
-
-    await runCommentary({
-      leagueId: LEAGUE_ID,
-      nflSeasonYear: YEAR,
-      weekNumber: WEEK,
-    });
-
-    const prompt = mocks.generateText.mock.calls[0][0].prompt as string;
-    expect(prompt).toContain(`The digest season is ${YEAR}, week ${WEEK}.`);
-    expect(prompt).toContain(
-      `a year-to-date record, stat, or fact for ${YEAR} through week ${WEEK}`,
-    );
-    const pastYearAt = prompt.indexOf("a past year");
-    const yearToDateAt = prompt.indexOf("year-to-date");
-    const singleWeekAt = prompt.indexOf("one person's single week compared with previous years");
-    const loneWeekAt = prompt.indexOf("Do not write a lone week");
-    expect(pastYearAt).toBeGreaterThanOrEqual(0);
-    expect(yearToDateAt).toBeGreaterThanOrEqual(0);
-    expect(singleWeekAt).toBeGreaterThan(pastYearAt);
-    expect(singleWeekAt).toBeGreaterThan(yearToDateAt);
-    expect(loneWeekAt).toBeGreaterThan(singleWeekAt);
-    expect(prompt).toContain("only one week and has no such comparison");
-    expect(prompt).toContain("A range is more than one week and may be that whole past season.");
-    expect(prompt).toContain(
-      "A range or year-to-date line still copies personId, year, week, outcome, points, and team from one row inside the span.",
-    );
-    expect(prompt).toContain("Copy those cells");
-    expect(prompt).toContain("Copy teamAbbreviation into team.");
-    expect(prompt).toContain("Use only these rows.");
-    expect(prompt).toContain("casual, conversational voice");
-    expect(prompt).toContain(JSON.stringify(rows));
-    expect(prompt).not.toContain("email");
-  });
-
-  it("stores a past-year range, a single-week comparison, and a lone week unchanged", async () => {
-    const pastYear: CommentaryWeekViewRow = {
-      personId: "person-1",
-      userDisplayName: "Alice",
-      year: 2022,
-      week: 3,
-      outcome: "WIN",
-      points: 1,
-      teamAbbreviation: "KC",
-    };
-    const digestWeek = view[0];
-    const rows = [digestWeek, pastYear];
-    const loneWeek = "Alice took Buffalo in week 4 of 2026.";
-    const comparison = "Alice's week 4 win in 2026 matches her week 4 win in 2022.";
-    const range = "Alice won four of the first six weeks in 2022.";
-    mocks.loadCommentaryWeekView.mockResolvedValue(rows);
-    mocks.generateText.mockResolvedValueOnce(
-      modelResult(
-        [line(digestWeek, loneWeek), line(digestWeek, comparison), line(pastYear, range)],
-        1_000,
-      ),
-    );
-
-    const result = await runCommentary({
-      leagueId: LEAGUE_ID,
-      nflSeasonYear: YEAR,
-      weekNumber: WEEK,
-    });
-
-    expect(result.sentences).toEqual([loneWeek, comparison, range]);
-    expect(row?.sentences).toEqual([loneWeek, comparison, range]);
-    expect(row?.status).toBe(CommentaryRunStatus.COMPLETED);
   });
 
   it("prompts and stores a row that is not the digest week", async () => {
@@ -336,12 +292,16 @@ describe("runCommentary", () => {
 
     const result = await runCommentary({
       leagueId: LEAGUE_ID,
-      nflSeasonYear: YEAR,
-      weekNumber: WEEK,
+      nflSeasonYear: 2019,
+      weekNumber: 11,
     });
 
     const prompt = mocks.generateText.mock.calls[0][0].prompt as string;
     expect(prompt).toContain(JSON.stringify(history));
+    expect(prompt).toContain("The current season is 2019.");
+    expect(prompt).toContain("The digest week is 11.");
+    expect(prompt).toContain("Do not write about 2019.");
+    expect(prompt).not.toContain("this season only as the latest point");
     expect(result.sentences).toEqual([sentence]);
     expect(row?.sentences).toEqual([sentence]);
   });
@@ -396,6 +356,84 @@ describe("runCommentary", () => {
     for (const sentence of dropped) {
       expect(row?.sentences).not.toContain(sentence);
     }
+  });
+
+  it("names earlier kept sentences as already said and names a dropped template on the next call", async () => {
+    const alreadySaid = "Bob lost every week of 2025.";
+    const template = "Kyle Wilson won in 2026 week 6 playing for NE with 1 points.";
+    const streak =
+      "Alice won 4 weeks in a row to open 2024, weeks 1 through 4. Week 4 was a 2-point win on BUF.";
+    const later = "Bob's 2024 loss on NYJ is a real pick with no points.";
+    mocks.findMany.mockResolvedValue([
+      { sentences: [QUIET_WEEK_SENTENCE, alreadySaid] },
+      { sentences: [alreadySaid] },
+    ]);
+    mocks.generateText
+      .mockResolvedValueOnce(modelResult([line(view[0], streak), line(view[0], template)], 1_000))
+      .mockResolvedValueOnce(modelResult([line(view[1], later)], 1_000_000));
+
+    const result = await runCommentary({
+      leagueId: LEAGUE_ID,
+      nflSeasonYear: YEAR,
+      weekNumber: WEEK,
+    });
+
+    expect(mocks.findMany).toHaveBeenCalledWith({
+      where: {
+        leagueId: LEAGUE_ID,
+        id: { not: "run-1" },
+        status: CommentaryRunStatus.COMPLETED,
+      },
+      orderBy: [{ nflSeasonYear: "asc" }, { weekNumber: "asc" }],
+      select: { sentences: true },
+    });
+    const firstPrompt = mocks.generateText.mock.calls[0][0].prompt as string;
+    const secondPrompt = mocks.generateText.mock.calls[1][0].prompt as string;
+    const alreadySaidBlock = firstPrompt.slice(
+      firstPrompt.indexOf("Already said for this league:"),
+      firstPrompt.indexOf("Kept this run:"),
+    );
+    expect(alreadySaidBlock.split(alreadySaid).length - 1).toBe(1);
+    expect(firstPrompt).toContain(JSON.stringify(view));
+    expect(firstPrompt).toContain("Already said for this league:");
+    expect(firstPrompt).toContain(alreadySaid);
+    expect(firstPrompt).not.toContain(QUIET_WEEK_SENTENCE);
+    expect(firstPrompt).not.toContain(template);
+    expect(firstPrompt).toContain("Kept this run:\nnone.");
+    expect(secondPrompt).toContain("Dropped this run:\n- " + template);
+    expect(secondPrompt).toContain("Kept this run:\n- " + streak);
+    expect(secondPrompt).toContain(alreadySaid);
+    expect(mocks.generateText).toHaveBeenCalledTimes(2);
+    expect(result.sentences).toEqual([streak, later]);
+    expect(row?.status).toBe(CommentaryRunStatus.COMPLETED);
+    expect(row?.sentences).toEqual([streak, later]);
+  });
+
+  it("lists a recovered sentence under kept and not under dropped on the third call", async () => {
+    const sentence = "Alice took Buffalo for two.";
+    mocks.generateText
+      .mockResolvedValueOnce(modelResult([{ ...line(view[0], sentence), points: 9 }], 1_000))
+      .mockResolvedValueOnce(modelResult([line(view[0], sentence)], 1_000))
+      .mockResolvedValueOnce(modelResult([line(view[1], "Bob lost with the Jets.")], 1_000_000));
+
+    await runCommentary({
+      leagueId: LEAGUE_ID,
+      nflSeasonYear: YEAR,
+      weekNumber: WEEK,
+    });
+
+    expect(mocks.generateText).toHaveBeenCalledTimes(3);
+    const thirdPrompt = mocks.generateText.mock.calls[2][0].prompt as string;
+    const keptBlock = thirdPrompt.slice(
+      thirdPrompt.indexOf("Kept this run:"),
+      thirdPrompt.indexOf("Dropped this run:"),
+    );
+    const droppedBlock = thirdPrompt.slice(
+      thirdPrompt.indexOf("Dropped this run:"),
+      thirdPrompt.indexOf("Rows:"),
+    );
+    expect(keptBlock).toContain(sentence);
+    expect(droppedBlock).not.toContain(sentence);
   });
 
   it("calls again when the first list matches nothing and spend is under $1", async () => {
@@ -621,8 +659,22 @@ describe("runCommentary", () => {
   });
 
   it("stores the quiet sentence only on a normal finish with zero confirms", async () => {
+    const current: CommentaryWeekViewRow = {
+      personId: "person-troy",
+      userDisplayName: "Troy Wefers",
+      year: YEAR,
+      week: 6,
+      outcome: "WIN",
+      points: 2,
+      teamAbbreviation: "ARI",
+    };
+    const currentSentence = "Troy Wefers scored 2 points on ARI in week 6 of 2026.";
+    mocks.loadCommentaryWeekView.mockResolvedValue([...view, current]);
     mocks.generateText.mockResolvedValueOnce(
-      modelResult([{ ...line(view[0], "The model wrote this."), points: 9 }], 1_000_000),
+      modelResult(
+        [{ ...line(view[0], "The model wrote this."), points: 9 }, line(current, currentSentence)],
+        1_000_000,
+      ),
     );
 
     const result = await runCommentary({
@@ -633,8 +685,10 @@ describe("runCommentary", () => {
 
     expect(result.sentences).toEqual([QUIET_WEEK_SENTENCE]);
     expect(row?.sentences).toEqual([QUIET_WEEK_SENTENCE]);
+    expect(row?.sentences).not.toContain(currentSentence);
     expect(row?.status).toBe(CommentaryRunStatus.COMPLETED);
     expect(mocks.generateText.mock.calls[0][0].prompt).not.toContain(QUIET_WEEK_SENTENCE);
+    expect(mocks.generateText.mock.calls[0][0].prompt).not.toContain('"year":2026');
   });
 
   it("stores a stop and does not call when a price is non-numeric", async () => {
@@ -671,29 +725,6 @@ describe("runCommentary", () => {
     expect(row?.stopReason).toBe("model call reported no token spend");
   });
 
-  it("stores a formal last-name sentence unchanged", async () => {
-    const sentence =
-      "Kyle Wilson secured a victory with the Buffalo Bills, earning two points.";
-    const person: CommentaryWeekViewRow = {
-      ...view[0],
-      userDisplayName: "Kyle",
-    };
-    mocks.loadCommentaryWeekView.mockResolvedValue([person]);
-    mocks.generateText.mockResolvedValueOnce(modelResult([line(person, sentence)], 1_000_000));
-
-    const result = await runCommentary({
-      leagueId: LEAGUE_ID,
-      nflSeasonYear: YEAR,
-      weekNumber: WEEK,
-    });
-
-    expect(result.sentences).toEqual([sentence]);
-    expect(row?.sentences).toEqual([sentence]);
-    const prompt = mocks.generateText.mock.calls[0][0].prompt as string;
-    expect(prompt).toContain('"userDisplayName":"Kyle"');
-    expect(prompt).not.toContain("Wilson");
-  });
-
   it("does not call when a concurrent create loses the unique key", async () => {
     mocks.create.mockRejectedValueOnce(Object.assign(new Error("Unique constraint"), { code: "P2002" }));
 
@@ -707,4 +738,178 @@ describe("runCommentary", () => {
     expect(mocks.generateText).not.toHaveBeenCalled();
     expect(mocks.update).not.toHaveBeenCalled();
   });
+
+  it("replaces a completed row only after the pass finishes and spends from zero", async () => {
+    const current = "Already on this week.";
+    const alreadySaid = "Bob lost every week of 2025.";
+    const sentences = [
+      "Alice took Buffalo for two.",
+      "Bob lost with the Jets.",
+      "Cara tied with Philadelphia.",
+    ];
+    row = heldRun([current]);
+    mocks.findMany.mockResolvedValue([{ sentences: [alreadySaid] }]);
+    mocks.generateText
+      .mockResolvedValueOnce(modelResult([line(view[0], sentences[0])], 1_000))
+      .mockResolvedValueOnce(
+        modelResult([line(view[1], sentences[1]), line(view[2], sentences[2])], 1_000),
+      );
+
+    const result = await replaceCompletedCommentary({
+      leagueId: LEAGUE_ID,
+      nflSeasonYear: YEAR,
+      weekNumber: WEEK,
+      runId: "run-kept",
+    });
+
+    expect(mocks.create).not.toHaveBeenCalled();
+    expect(mocks.ensureLeaguePersons).toHaveBeenCalledWith(LEAGUE_ID);
+    expect(mocks.ensureLeaguePersons.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.generateText.mock.invocationCallOrder[0],
+    );
+    expect(mocks.generateText).toHaveBeenCalledTimes(2);
+    expect(mocks.findMany).toHaveBeenCalledWith({
+      where: {
+        leagueId: LEAGUE_ID,
+        id: { not: "run-kept" },
+        status: CommentaryRunStatus.COMPLETED,
+      },
+      orderBy: [{ nflSeasonYear: "asc" }, { weekNumber: "asc" }],
+      select: { sentences: true },
+    });
+    const firstPrompt = mocks.generateText.mock.calls[0][0].prompt as string;
+    expect(firstPrompt).toContain(alreadySaid);
+    expect(firstPrompt).not.toContain(current);
+    expect(mocks.update).toHaveBeenCalledOnce();
+    expect(mocks.update).toHaveBeenCalledWith({
+      where: { id: "run-kept" },
+      data: {
+        status: CommentaryRunStatus.COMPLETED,
+        stopReason: null,
+        spendUsd: row?.spendUsd,
+        sentences,
+      },
+    });
+    expect(result).toEqual({ stored: true, sentences });
+    expect(row?.status).toBe(CommentaryRunStatus.COMPLETED);
+    expect(row?.stopReason).toBeNull();
+    expect(row?.sentences).toEqual(sentences);
+    expect(row?.spendUsd.equals("0.002")).toBe(true);
+  });
+
+  it("replaces a completed row with the quiet sentence when the pass confirms nothing", async () => {
+    row = heldRun(["Already on this week."]);
+    mocks.generateText.mockResolvedValueOnce(
+      modelResult([{ ...line(view[0], "The model wrote this."), points: 9 }], 1_000_000),
+    );
+
+    const result = await replaceCompletedCommentary({
+      leagueId: LEAGUE_ID,
+      nflSeasonYear: YEAR,
+      weekNumber: WEEK,
+      runId: "run-kept",
+    });
+
+    expect(mocks.update).toHaveBeenCalledOnce();
+    expect(result).toEqual({ stored: true, sentences: [QUIET_WEEK_SENTENCE] });
+    expect(row?.sentences).toEqual([QUIET_WEEK_SENTENCE]);
+    expect(row?.status).toBe(CommentaryRunStatus.COMPLETED);
+    expect(row?.stopReason).toBeNull();
+    expect(row?.spendUsd.equals("1")).toBe(true);
+  });
+
+  it("replaces a completed row with the quiet sentence when the ceiling is 0", async () => {
+    ceilingUsd = new Prisma.Decimal(0);
+    row = heldRun(["Already on this week."]);
+
+    const result = await replaceCompletedCommentary({
+      leagueId: LEAGUE_ID,
+      nflSeasonYear: YEAR,
+      weekNumber: WEEK,
+      runId: "run-kept",
+    });
+
+    expect(mocks.generateText).not.toHaveBeenCalled();
+    expect(mocks.update).toHaveBeenCalledOnce();
+    expect(result).toEqual({ stored: true, sentences: [QUIET_WEEK_SENTENCE] });
+    expect(row?.sentences).toEqual([QUIET_WEEK_SENTENCE]);
+    expect(row?.status).toBe(CommentaryRunStatus.COMPLETED);
+    expect(row?.stopReason).toBeNull();
+    expect(row?.spendUsd.equals(0)).toBe(true);
+  });
+
+  it("does not write a completed row when the replacement pass stops", async () => {
+    row = heldRun(["Already on this week."]);
+    mocks.generateText
+      .mockResolvedValueOnce(modelResult([line(view[0], "Alice took Buffalo for two.")], 1_000))
+      .mockRejectedValueOnce(new Error("gateway down"));
+
+    const result = await replaceCompletedCommentary({
+      leagueId: LEAGUE_ID,
+      nflSeasonYear: YEAR,
+      weekNumber: WEEK,
+      runId: "run-kept",
+    });
+
+    expect(mocks.generateText).toHaveBeenCalledTimes(2);
+    expect(mocks.update).not.toHaveBeenCalled();
+    expect(mocks.create).not.toHaveBeenCalled();
+    expect(result).toEqual({ stored: false, stopReason: "gateway down" });
+    expect(row?.status).toBe(CommentaryRunStatus.COMPLETED);
+    expect(row?.stopReason).toBeNull();
+    expect(row?.sentences).toEqual(["Already on this week."]);
+    expect(row?.spendUsd.equals("0.2")).toBe(true);
+  });
+
+  it("does not write a completed row when the league is missing", async () => {
+    row = heldRun(["Already on this week."]);
+    mocks.leagueFindUnique.mockResolvedValueOnce(null);
+
+    await expect(
+      replaceCompletedCommentary({
+        leagueId: LEAGUE_ID,
+        nflSeasonYear: YEAR,
+        weekNumber: WEEK,
+        runId: "run-kept",
+      }),
+    ).rejects.toThrow("league not found");
+    expect(mocks.generateText).not.toHaveBeenCalled();
+    expect(mocks.update).not.toHaveBeenCalled();
+    expect(row?.sentences).toEqual(["Already on this week."]);
+    expect(row?.spendUsd.equals("0.2")).toBe(true);
+    expect(row?.status).toBe(CommentaryRunStatus.COMPLETED);
+  });
+
+  it("does not write a completed row when the model is not configured", async () => {
+    vi.stubEnv("COMMENTARY_MODEL_ID", "");
+    row = heldRun(["Already on this week."]);
+
+    const result = await replaceCompletedCommentary({
+      leagueId: LEAGUE_ID,
+      nflSeasonYear: YEAR,
+      weekNumber: WEEK,
+      runId: "run-kept",
+    });
+
+    expect(result).toEqual({ stored: false, stopReason: "missing COMMENTARY_MODEL_ID" });
+    expect(mocks.generateText).not.toHaveBeenCalled();
+    expect(mocks.leagueFindUnique).not.toHaveBeenCalled();
+    expect(mocks.update).not.toHaveBeenCalled();
+    expect(row?.status).toBe(CommentaryRunStatus.COMPLETED);
+    expect(row?.sentences).toEqual(["Already on this week."]);
+    expect(row?.spendUsd.equals("0.2")).toBe(true);
+  });
 });
+
+function heldRun(sentences: string[]): StoredRun {
+  return {
+    id: "run-kept",
+    leagueId: LEAGUE_ID,
+    nflSeasonYear: YEAR,
+    weekNumber: WEEK,
+    status: CommentaryRunStatus.COMPLETED,
+    stopReason: null,
+    spendUsd: new Prisma.Decimal("0.2"),
+    sentences,
+  };
+}

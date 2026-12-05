@@ -856,3 +856,7 @@ Pre-existing matchup-card issues. Removing the repeated spread footer did not in
 ## Deferred from: code review of spec-weekly-commentary-less-formal-first-names.md (2026-12-05)
 
 - **Blank book display name is sent as an empty label** — `src/lib/commentary/week-view.ts:16` and `week-view.ts:142`. A null or whitespace-only book `displayName` trims to `""` and is given to the model as `userDisplayName`. A null display name already became `""` before this change (`displayName ?? ""`). Pre-existing.
+
+- source_spec: `/agent/repos/pick-six/_bmad-output/implementation-artifacts/spec-deeper-historical-weekly-facts.md`
+  summary: The already-said query's league filter and season-then-week order are asserted on a Prisma mock, not on sentences the prompt received from a database.
+  evidence: `run-commentary.test.ts` expects `findMany` arguments and the mock returns a fixed array either way. This suite mocks `@/lib/db` and never executes the query, so closing it needs a database test this change does not otherwise introduce.

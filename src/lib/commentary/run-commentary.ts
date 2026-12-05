@@ -44,9 +44,16 @@ function stopReasonFor(error: unknown): string {
   return "model call failed";
 }
 
-function commentaryPrompt(rows: CommentaryWeekViewRow[]): string {
+function commentaryPrompt(
+  rows: CommentaryWeekViewRow[],
+  digest: { year: number; week: number },
+): string {
   return [
     "Write each sentence in a casual, conversational voice: plain speech, less formal than a news recap. Contractions are allowed. No slang, jokes, or character. Name the person with that row's userDisplayName exactly as written, and no added name.",
+    `The digest season is ${digest.year}, week ${digest.week}. First, and listed first, write either kind: a past year (any other year in the rows) with an interesting fact about a range of weeks in that one year, or a year-to-date record, stat, or fact for ${digest.year} through week ${digest.week}. A range is more than one week and may be that whole past season.`,
+    "Lesser, and only after those: one person's single week compared with previous years.",
+    "Do not write a lone week: a line that is only one week and has no such comparison.",
+    "A range or year-to-date line still copies personId, year, week, outcome, points, and team from one row inside the span.",
     "Each line needs the sentence plus personId, year, week, outcome, points, and team. Copy those cells from these rows. Copy teamAbbreviation into team.",
     "Use only these rows.",
     JSON.stringify(rows),
@@ -162,7 +169,7 @@ export async function runCommentary(args: RunKey): Promise<CommentaryRunResult> 
       const result = await generateText({
         model: config.modelId,
         output: Output.object({ schema: commentaryLineListSchema }),
-        prompt: commentaryPrompt(promptRows),
+        prompt: commentaryPrompt(promptRows, digest),
       });
       const usage = pricedUsage(result.totalUsage);
       const nextSpend = addCallSpend(spend, usage, config);

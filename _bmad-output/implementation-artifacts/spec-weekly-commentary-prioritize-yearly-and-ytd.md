@@ -73,6 +73,62 @@ deferred: []
   - `[low]` `[reject]` Digest week 1 makes the required year-to-date line the forbidden lone week — Same week-1 wording as the prompt finding above. `commentaryPrompt` states both contract rules and does not add a week-1 exemption.
   - `[low]` `[reject]` With no digest-year row, a year-to-date line is dropped or cites another year — A past-year range is still the other first priority. A sentence that names a year not on the view is dropped by the existing checker. Skipping the year-to-date request would be a new branch.
 
+### 2026-12-05 — Review pass
+- verdicts: 16 findings — high 0, medium 0, low 4, false 12, maybe-false 0
+- findings:
+  - `[false]` `[reject]` A year-to-date line can fold in a later week of the digest season — The prompt names the digest season through that week and tells the model to copy one row inside that span. A later week is outside those words. The checker still confirms one cell and does not read the topic.
+  - `[low]` `[reject]` At week 1, year-to-date is one week and the prompt also forbids a lone week — carried. The prompt states both contract sentences and adds no week-1 exception. They only meet at week 1, and an exception would be a new branch.
+  - `[false]` `[reject]` A comparison written as "previous years" is dropped unless it uses four-digit years — `previous years` does not match the checker's singular `previous year` drop. The prompt does not ask for "last year" or "previous year." The store test keeps a comparison that names 2026 and 2022.
+  - `[false]` `[reject]` "Only after those" waits for both lead kinds, including when one kind is missing — The same prompt sentence says "either kind." Nothing in the runner waits for both. A missing kind is not a gate.
+  - `[low]` `[reject]` The new tests only run 2026 week 4, and the fixtures do not prove a multi-week span — The run passes `digest.year` and `digest.week`. The matrix's prompt case is 2026 week 4. The contract forbids proving the span, and the comparison cites the 2026 week 4 cell.
+  - `[false]` `[reject]` A "four wins" line can put the win count in `points` and be dropped, and a comparison has no cited row — The prompt says to copy `outcome` and `points` from one row, and the older copy-cells sentence is still there. A substituted `points` value fails the existing cell match, which is the check working.
+  - `[false]` `[reject]` A later model call cannot place its lead line first — carried. Confirmed sentences stay in model order, including lines appended by a later call. The contract forbids reordering by topic.
+  - `[low]` `[reject]` The code map still describes the old prompt — carried. Refreshing it would edit this spec. The map is not what the runner sends.
+  - `[low]` `[reject]` Digest week 1 makes the required year-to-date line the forbidden lone week — carried. Same week-1 wording as the prompt finding above. `commentaryPrompt` states both rules and does not add an exemption.
+  - `[false]` `[reject]` Later weeks of the digest year stay available for a year-to-date fact — Same window as the first finding. "Through week N" and "one row inside the span" are the bound. The view is still the full history, and the checker does not filter it.
+  - `[false]` `[reject]` A comparison that says "previous year" and cites no four-digit year is dropped — That drop is the existing year check. The new instruction says "previous years," which that check does not discard, and it does not tell the model to omit the years.
+  - `[false]` `[reject]` Another model call appends a lead fact after lines already stored — carried. The loop appends checker-valid sentences. The contract forbids sorting them by topic.
+  - `[false]` `[reject]` The stored note does not enforce yearly or year-to-date lines first — The request says the model prioritizes. The prompt tells it to list those lines first. The store test locks the matrix rule that a checker-valid lone week stays in the order the model emitted.
+  - `[false]` `[reject]` The prompt forbids a lone week, then the store test keeps one — "Do not write" is the instruction. The matrix says a lone week the model still emits is stored unchanged.
+  - `[false]` `[reject]` The rows still do not supply a verified range or year-to-date fact — The request is about which statements the model prefers. It does not ask for a new aggregate in the view. One cited cell remains the line the checker confirms.
+  - `[false]` `[reject]` "Past" includes any other year in the rows, and week 1 states both rules — Current is the digest year and week. The other bucket is every other year in the rows, so the model does not guess from the highest year. Week 1 is the same pair of sentences, with no added branch.
+
+## Auto Run Result
+
+Status: done
+Blocking condition: none
+
+The commentary prompt now names the digest season and week. It asks for a past-year range or a year-to-date fact first, allows one person's single week compared with previous years only after that, and says not to write a lone week. A checker-valid sentence is still stored as the model wrote it.
+
+Files changed:
+- `src/lib/commentary/run-commentary.ts` — prompt names the digest season and states the priority order.
+- `src/lib/commentary/run-commentary.test.ts` — locks that prompt order and stores a range, a comparison, and a lone week unchanged.
+- `_bmad-output/implementation-artifacts/spec-weekly-commentary-prioritize-yearly-and-ytd.md` — spec for this change.
+
+Review findings breakdown: patches applied 0. Items deferred 0. Rejected findings:
+- false — later weeks are outside "through week N" and "one row inside the span."
+- low — week 1 states both contract sentences and adds no exception.
+- false — "previous years" is not the checker's singular drop.
+- false — "either kind" does not wait for both kinds.
+- low — the matrix case is 2026 week 4, and the span is not proved.
+- false — points and outcome are still copied from one row.
+- false — later calls append; the contract does not reorder.
+- low — the code map is this spec, not the prompt the runner sends.
+- low — same week-1 wording on the edge pass.
+- false — same year-to-date window as the first finding.
+- false — "previous year" without digits is the existing drop.
+- false — same append-only loop on the edge pass.
+- false — the model is what the request told to prioritize.
+- false — a lone week the model still emits is stored.
+- false — the request does not add an aggregate row.
+- false — current is the digest season; the other years are the rest of the rows.
+
+Follow-up review recommendation: false. Patched counts this pass: high 0, medium 0, low 0.
+
+Verification: `npm test` passed, 169 files, 1145 tests. `src/lib/commentary/run-commentary.test.ts` passed in that run (21 tests), including the prompt-order test and the store test for a past-year range, a single-week comparison, and a lone week.
+
+Residual risk: the checker still confirms one cell and does not prove a range or a year-to-date total. A model that ignores the new instructions can still store a lone week first. At week 1, a year-to-date fact is one week, and the prompt also says not to write a lone week.
+
 ## Design Notes
 
 The adopted architecture says the model chooses the facts and the app only re-reads the cited cell. It does not prove a record or decide which fact is most impactful. A range or year-to-date sentence can therefore be encouraged and still cite one row inside the span. "Current" is the digest year through the digest week, not the highest year in the rows, because the view includes every live season.

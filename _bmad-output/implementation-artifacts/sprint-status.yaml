@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: '2026-04-11'
-last_updated: 11-23-2026 19:44 # epic 11 done: past seasons in the book
+last_updated: 12-06-2026 15:50 # epics 12-14 added: league renewal
 project: pick-six
 project_key: pick-six
 tracking_system: file-system
@@ -179,3 +179,23 @@ development_status:
   11-2-accept-a-mapped-season-into-the-book: done
   11-3-leave-a-missing-year-out: done
   epic-11-retrospective: optional
+
+  # Epic 12 — Renew this league for the new season (epics-league-renewal.md)
+  epic-12: backlog
+  12-1-show-the-off-season-banner: backlog
+  12-2-record-who-is-in-this-season: backlog
+  12-3-confirm-renewal-and-invite-the-ended-season: backlog
+  12-4-accept-the-invitation-into-the-new-season: backlog
+  epic-12-retrospective: optional
+
+  # Epic 13 — Review an earlier season (epics-league-renewal.md)
+  epic-13: backlog
+  13-1-review-an-earlier-year-on-standings: backlog
+  13-2-review-an-earlier-year-on-my-picks: backlog
+  13-3-review-an-earlier-year-on-results: backlog
+  epic-13-retrospective: optional
+
+  # Epic 14 — Rename the league (epics-league-renewal.md)
+  epic-14: backlog
+  14-1-change-the-league-name: backlog
+  epic-14-retrospective: optional

@@ -3,17 +3,20 @@ import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
 import { notFound } from "next/navigation";
 
+import { LeagueHubQuickActions } from "@/components/league/LeagueHubQuickActions";
+import { RenewLeagueBanner } from "@/components/league/RenewLeagueBanner";
 import { TestLeagueBanner } from "@/components/league/TestLeagueBanner";
 import { TestLeagueChip } from "@/components/league/TestLeagueChip";
-import { LeagueHubQuickActions } from "@/components/league/LeagueHubQuickActions";
 import { UserIdentityCell } from "@/components/user/UserIdentityCell";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { getLeagueAccess } from "@/lib/league/get-league-access";
+import { isLeagueSeasonOver } from "@/lib/league/is-league-season-over";
 import { describeSeasonForParticipant } from "@/lib/league/list-joined-leagues";
 import { listLeagueRoster } from "@/lib/league/list-league-roster";
 import { getCurrentNflSeasonYear } from "@/lib/league/nfl-season";
 import { resolveCurrentSeasonForLeague } from "@/lib/league/resolve-current-season";
+import { resolveGamesForLeague } from "@/lib/nfl/resolve-games-for-league";
 import { appContentWidthSx } from "@/theme/app-content-width";
 import { skipTargetMainSx } from "@/theme/focus-visible-ring";
 
@@ -36,7 +39,19 @@ export default async function LeagueHomePage({ params }: PageProps) {
   const { league } = access;
 
   const nflSeasonYear = getCurrentNflSeasonYear();
-  const seasonRow = await resolveCurrentSeasonForLeague(prisma.season, leagueId, nflSeasonYear);
+  const [seasonRow, latestSeason, roster] = await Promise.all([
+    resolveCurrentSeasonForLeague(prisma.season, leagueId, nflSeasonYear),
+    prisma.season.findFirst({
+      where: { leagueId },
+      orderBy: { nflSeasonYear: "desc" },
+      select: {
+        nflSeasonYear: true,
+        firstCompetitionWeek: true,
+        simulationWeekCount: true,
+      },
+    }),
+    listLeagueRoster(leagueId),
+  ]);
   const season =
     seasonRow === null
       ? null
@@ -49,7 +64,18 @@ export default async function LeagueHomePage({ params }: PageProps) {
           updatedAt: seasonRow.updatedAt,
         };
 
-  const roster = await listLeagueRoster(leagueId);
+  const seasonOver = latestSeason
+    ? isLeagueSeasonOver({
+        season: latestSeason,
+        isTestLeague: league.isTestLeague,
+        games: await resolveGamesForLeague(prisma, {
+          leagueId,
+          nflSeasonYear: latestSeason.nflSeasonYear,
+          isTestLeague: league.isTestLeague,
+        }),
+      })
+    : false;
+  const showOffSeasonBanner = seasonOver && access.isAdmin;
 
   return (
     <Stack
@@ -73,9 +99,12 @@ export default async function LeagueHomePage({ params }: PageProps) {
 
       {league.isTestLeague ? <TestLeagueBanner /> : null}
 
+      {showOffSeasonBanner ? <RenewLeagueBanner key={leagueId} /> : null}
+
       <LeagueHubQuickActions
         leagueId={leagueId}
         seasonDescription={describeSeasonForParticipant({ nflSeasonYear, season })}
+        emphasis={showOffSeasonBanner ? "secondary" : "primary"}
       />
 
       <Stack spacing={1.5}>

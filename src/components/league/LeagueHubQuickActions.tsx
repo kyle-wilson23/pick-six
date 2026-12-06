@@ -11,6 +11,11 @@ import { buildLeagueTabHref } from "@/lib/league/league-nav-tabs";
 type LeagueHubQuickActionsProps = {
   leagueId: string;
   seasonDescription?: string;
+  /**
+   * `secondary` outlines the shortcuts in emerald while the off-season banner is the primary action.
+   * Always `color="primary"` — this theme has no `palette.secondary`.
+   */
+  emphasis?: "primary" | "secondary";
 };
 
 const QUICK_ACTIONS = [
@@ -19,7 +24,12 @@ const QUICK_ACTIONS = [
   { label: "Results", hrefSuffix: "/results" },
 ] as const;
 
-export function LeagueHubQuickActions({ leagueId, seasonDescription }: LeagueHubQuickActionsProps) {
+export function LeagueHubQuickActions({
+  leagueId,
+  seasonDescription,
+  emphasis = "primary",
+}: LeagueHubQuickActionsProps) {
+  const shortcutVariant = emphasis === "secondary" ? "outlined" : "contained";
   return (
     <Paper
       variant="outlined"
@@ -58,7 +68,7 @@ export function LeagueHubQuickActions({ leagueId, seasonDescription }: LeagueHub
             {QUICK_ACTIONS.map((action) => (
               <Button
                 key={action.hrefSuffix}
-                variant="contained"
+                variant={shortcutVariant}
                 color="primary"
                 size="large"
                 component={Link}

@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: '2026-04-11'
-last_updated: 12-6-2026 17:16 # story 12.1 done: off-season banner
+last_updated: 12-6-2026 19:07 # story 12.2 done: record who is in this season
 project: pick-six
 project_key: pick-six
 tracking_system: file-system
@@ -183,7 +183,7 @@ development_status:
   # Epic 12 — Renew this league for the new season (epics-league-renewal.md)
   epic-12: backlog
   12-1-show-the-off-season-banner: done
-  12-2-record-who-is-in-this-season: backlog
+  12-2-record-who-is-in-this-season: done
   12-3-confirm-renewal-and-invite-the-ended-season: backlog
   12-4-accept-the-invitation-into-the-new-season: backlog
   epic-12-retrospective: optional

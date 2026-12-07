@@ -15,10 +15,31 @@ const resolveGamesForLeague = vi.hoisted(() => vi.fn());
 const findUnique = vi.hoisted(() => vi.fn());
 const findFirst = vi.hoisted(() => vi.fn());
 const getCurrentNflSeasonYear = vi.hoisted(() => vi.fn());
+const findUniqueMembership = vi.hoisted(() => vi.fn());
+const findUniqueUser = vi.hoisted(() => vi.fn());
+const findUniqueParticipation = vi.hoisted(() => vi.fn());
+const findManyParticipations = vi.hoisted(() => vi.fn());
+const findUniqueLeague = vi.hoisted(() => vi.fn());
+const actualLoaders = vi.hoisted(() => ({
+  loadLeagueAccess: null as ((userId: string, leagueId: string) => Promise<unknown>) | null,
+  listLeagueRoster: null as ((leagueId: string) => Promise<unknown>) | null,
+}));
 
 vi.mock("@/lib/auth", () => ({ auth }));
-vi.mock("@/lib/league/get-league-access", () => ({ getLeagueAccess }));
-vi.mock("@/lib/league/list-league-roster", () => ({ listLeagueRoster }));
+vi.mock("@/lib/league/get-league-access", async () => {
+  const mod = await vi.importActual<typeof import("@/lib/league/get-league-access")>(
+    "@/lib/league/get-league-access",
+  );
+  actualLoaders.loadLeagueAccess = mod.loadLeagueAccess;
+  return { ...mod, getLeagueAccess };
+});
+vi.mock("@/lib/league/list-league-roster", async () => {
+  const mod = await vi.importActual<typeof import("@/lib/league/list-league-roster")>(
+    "@/lib/league/list-league-roster",
+  );
+  actualLoaders.listLeagueRoster = mod.listLeagueRoster;
+  return { ...mod, listLeagueRoster };
+});
 vi.mock("@/lib/nfl/resolve-games-for-league", () => ({ resolveGamesForLeague }));
 vi.mock("@/lib/league/nfl-season", () => ({ getCurrentNflSeasonYear }));
 vi.mock("@/lib/db", () => ({
@@ -27,6 +48,13 @@ vi.mock("@/lib/db", () => ({
       findUnique,
       findFirst,
     },
+    leagueMembership: { findUnique: findUniqueMembership },
+    user: { findUnique: findUniqueUser },
+    seasonParticipation: {
+      findUnique: findUniqueParticipation,
+      findMany: findManyParticipations,
+    },
+    league: { findUnique: findUniqueLeague },
   },
 }));
 vi.mock("next/navigation", () => ({
@@ -158,6 +186,7 @@ describe("LeagueHomePage off-season banner", () => {
     cleanup();
     vi.clearAllMocks();
     vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
   });
 
   it("shows the title and roster without a banner for a member when the season is over", async () => {
@@ -341,5 +370,170 @@ describe("LeagueHomePage off-season banner", () => {
       nflSeasonYear: 2026,
       isTestLeague: true,
     });
+  });
+});
+
+const leagueRow = {
+  id: LEAGUE_ID,
+  name: "Sunday League",
+  isTestLeague: false,
+  commentaryEnabled: false,
+  commentaryDebug: false,
+  commentaryWeeklyCeilingUsd: 0,
+  createdAt: new Date("2026-01-01T00:00:00.000Z"),
+};
+
+function participationRow(args: {
+  membershipId: string;
+  userId: string;
+  role: "ADMIN" | "MEMBER";
+  name: string;
+  email: string;
+  year?: number;
+}) {
+  return {
+    nflSeasonYear: args.year ?? 2025,
+    membership: {
+      id: args.membershipId,
+      leagueId: LEAGUE_ID,
+      role: args.role,
+      user: { id: args.userId, name: args.name, email: args.email, image: null },
+    },
+  };
+}
+
+describe("LeagueHomePage season participation", () => {
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  function useRealLoaders(rows: ReturnType<typeof participationRow>[]) {
+    vi.stubEnv("SUPERUSER_EMAIL", "ops@example.com");
+    getCurrentNflSeasonYear.mockReturnValue(2025);
+    findUnique.mockResolvedValue({
+      id: "season-2025",
+      nflSeasonYear: 2025,
+      firstCompetitionWeek: 1,
+      firstCompetitionWeekLockedAt: null,
+      preSeasonInitializedAt: new Date("2025-08-01T00:00:00.000Z"),
+      updatedAt: new Date("2025-08-01T00:00:00.000Z"),
+    });
+    findFirst.mockResolvedValue({
+      nflSeasonYear: 2025,
+      firstCompetitionWeek: 1,
+      simulationWeekCount: null,
+    });
+    findUniqueLeague.mockResolvedValue(leagueRow);
+    findManyParticipations.mockImplementation(
+      async (args: {
+        where: {
+          nflSeasonYear: number;
+          membership: { leagueId: string; user?: { email: { not: string } } };
+        };
+      }) => {
+        const excluded = args.where.membership.user?.email.not;
+        return rows.filter((row) => {
+          if (row.nflSeasonYear !== args.where.nflSeasonYear) return false;
+          if (row.membership.leagueId !== args.where.membership.leagueId) return false;
+          if (excluded && row.membership.user.email === excluded) return false;
+          return true;
+        });
+      },
+    );
+    findUniqueParticipation.mockImplementation(
+      async (args: {
+        where: { leagueMembershipId_nflSeasonYear: { leagueMembershipId: string; nflSeasonYear: number } };
+      }) => {
+        const key = args.where.leagueMembershipId_nflSeasonYear;
+        if (key.leagueMembershipId === "mem-alex" && key.nflSeasonYear === 2025) {
+          return { id: "sp-alex" };
+        }
+        return null;
+      },
+    );
+    resolveGamesForLeague.mockResolvedValue([{ weekNumber: 18, status: "SCHEDULED" }]);
+    getLeagueAccess.mockImplementation((userId: string, leagueId: string) => {
+      if (!actualLoaders.loadLeagueAccess) {
+        throw new Error("loadLeagueAccess was not loaded");
+      }
+      return actualLoaders.loadLeagueAccess(userId, leagueId);
+    });
+    listLeagueRoster.mockImplementation((leagueId: string) => {
+      if (!actualLoaders.listLeagueRoster) {
+        throw new Error("listLeagueRoster was not loaded");
+      }
+      return actualLoaders.listLeagueRoster(leagueId);
+    });
+  }
+
+  it("shows the title and the member's name under Roster when they have a current-year row", async () => {
+    useRealLoaders([
+      participationRow({
+        membershipId: "mem-alex",
+        userId: "user-alex",
+        role: "MEMBER",
+        name: "Alex Rivera",
+        email: "alex@example.com",
+      }),
+    ]);
+    auth.mockResolvedValue({ user: { id: "user-alex" } });
+    findUniqueMembership.mockResolvedValue({
+      id: "mem-alex",
+      role: "MEMBER",
+      userId: "user-alex",
+      leagueId: LEAGUE_ID,
+      league: leagueRow,
+    });
+    findUniqueUser.mockResolvedValue({ email: "alex@example.com" });
+
+    await renderHome();
+
+    const roster = screen.getByRole("heading", { name: "Roster" });
+    const name = screen.getByText("Alex Rivera");
+    expect(screen.getByRole("heading", { level: 1, name: "Sunday League" })).toBeTruthy();
+    expect(roster.compareDocumentPosition(name) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("throws not found for a member with no current-year row", async () => {
+    useRealLoaders([]);
+    auth.mockResolvedValue({ user: { id: "user-alex" } });
+    findUniqueMembership.mockResolvedValue({
+      id: "mem-alex",
+      role: "MEMBER",
+      userId: "user-alex",
+      leagueId: LEAGUE_ID,
+      league: leagueRow,
+    });
+    findUniqueUser.mockResolvedValue({ email: "alex@example.com" });
+    findUniqueParticipation.mockResolvedValue(null);
+
+    await expect(renderHome()).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+
+  it("shows the title for a superuser with no participation row and leaves them off the Roster", async () => {
+    useRealLoaders([
+      participationRow({
+        membershipId: "mem-alex",
+        userId: "user-alex",
+        role: "MEMBER",
+        name: "Alex Rivera",
+        email: "alex@example.com",
+      }),
+    ]);
+    auth.mockResolvedValue({ user: { id: "user-ops" } });
+    findUniqueMembership.mockResolvedValue(null);
+    findUniqueUser.mockResolvedValue({ email: "ops@example.com" });
+    findUniqueParticipation.mockResolvedValue(null);
+
+    await renderHome();
+
+    expect(screen.getByRole("heading", { level: 1, name: "Sunday League" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Roster" })).toBeTruthy();
+    expect(screen.getByText("Alex Rivera")).toBeTruthy();
+    expect(screen.queryByText("Ops User")).toBeNull();
+    expect(screen.queryByText("ops@example.com")).toBeNull();
   });
 });

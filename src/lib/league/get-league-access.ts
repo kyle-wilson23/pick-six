@@ -93,14 +93,37 @@ export async function loadLeagueAccess(
   ]);
 
   if (membershipRow?.league) {
+    const membership = {
+      id: membershipRow.id,
+      role: membershipRow.role,
+      userId: membershipRow.userId,
+      leagueId: membershipRow.leagueId,
+    };
+    if (!isSuperuserEmail(user?.email, env)) {
+      const currentSeason = await prisma.season.findFirst({
+        where: { leagueId },
+        orderBy: { nflSeasonYear: "desc" },
+        select: { nflSeasonYear: true },
+      });
+      if (!currentSeason) {
+        return null;
+      }
+      const participation = await prisma.seasonParticipation.findUnique({
+        where: {
+          leagueMembershipId_nflSeasonYear: {
+            leagueMembershipId: membership.id,
+            nflSeasonYear: currentSeason.nflSeasonYear,
+          },
+        },
+        select: { id: true },
+      });
+      if (!participation) {
+        return null;
+      }
+    }
     return resolveLeagueAccess({
       userEmail: user?.email,
-      membership: {
-        id: membershipRow.id,
-        role: membershipRow.role,
-        userId: membershipRow.userId,
-        leagueId: membershipRow.leagueId,
-      },
+      membership,
       league: membershipRow.league,
       env,
     });
@@ -127,6 +150,7 @@ export async function loadLeagueAccess(
  * Dedupes membership + league lookup within a single RSC request
  * (layout + page both need the same `(userId, leagueId)` pair).
  *
- * Returns `null` when the user is not a member (and not superuser) or the league row is missing.
+ * Returns `null` when the league is missing, the user is neither a member nor the superuser,
+ * or a non-superuser has no participation row for the league's greatest season year.
  */
 export const getLeagueAccess = cache(loadLeagueAccess);

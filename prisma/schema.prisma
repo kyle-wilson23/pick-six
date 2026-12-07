@@ -124,11 +124,25 @@ model LeagueMembership {
   league League @relation(fields: [leagueId], references: [id], onDelete: Cascade)
   picks  Pick[]
   leaguePerson LeaguePerson?
+  seasonParticipations SeasonParticipation[]
   auditEntriesAsAdmin  AuditLogEntry[] @relation("AuditAdmin")
   auditEntriesAsTarget AuditLogEntry[] @relation("AuditTarget")
 
   @@unique([userId, leagueId])
   @@map("league_memberships")
+}
+
+/// One row per membership per NFL season year. A row means that membership is in that year, including with no picks. Unique on the membership and the year, not on `Season` id.
+model SeasonParticipation {
+  id                 String   @id @default(cuid())
+  leagueMembershipId String   @map("league_membership_id")
+  nflSeasonYear      Int      @map("nfl_season_year")
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  membership LeagueMembership @relation(fields: [leagueMembershipId], references: [id], onDelete: Cascade)
+
+  @@unique([leagueMembershipId, nflSeasonYear])
+  @@map("season_participations")
 }
 
 /// Canonical NFL franchise (global — not tied to a `League` row).

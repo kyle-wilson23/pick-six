@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
@@ -63,8 +63,5 @@ describe("SeasonParticipation", () => {
       expect(migration).not.toContain(`"${table}"`);
     }
     expect(backfill).not.toMatch(/\.(delete|deleteMany|update|updateMany)\(/);
-    expect(
-      existsSync(join(process.cwd(), "src/app/api/leagues/[leagueId]/renewal/route.ts")),
-    ).toBe(false);
   });
 });

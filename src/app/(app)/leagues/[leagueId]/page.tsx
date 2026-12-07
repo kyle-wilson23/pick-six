@@ -99,7 +99,7 @@ export default async function LeagueHomePage({ params }: PageProps) {
 
       {league.isTestLeague ? <TestLeagueBanner /> : null}
 
-      {showOffSeasonBanner ? <RenewLeagueBanner key={leagueId} /> : null}
+      {showOffSeasonBanner ? <RenewLeagueBanner key={leagueId} leagueId={leagueId} /> : null}
 
       <LeagueHubQuickActions
         leagueId={leagueId}

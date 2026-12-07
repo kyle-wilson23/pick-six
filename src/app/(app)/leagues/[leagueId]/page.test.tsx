@@ -1,14 +1,15 @@
 // @vitest-environment jsdom
 import { ThemeProvider } from "@mui/material/styles";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createAppTheme } from "@/theme/create-app-theme";
 
 import LeagueHomePage from "./page";
 
 const auth = vi.hoisted(() => vi.fn());
+const refresh = vi.hoisted(() => vi.fn());
 const getLeagueAccess = vi.hoisted(() => vi.fn());
 const listLeagueRoster = vi.hoisted(() => vi.fn());
 const resolveGamesForLeague = vi.hoisted(() => vi.fn());
@@ -61,6 +62,7 @@ vi.mock("next/navigation", () => ({
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND");
   },
+  useRouter: () => ({ refresh }),
 }));
 vi.mock("next/link", () => ({
   default: ({ href, children, ...rest }: { href: string; children?: ReactNode }) => (
@@ -181,7 +183,29 @@ async function renderHome() {
   return render(<ThemeProvider theme={theme}>{page}</ThemeProvider>);
 }
 
+function stubViewport(width: number) {
+  vi.stubGlobal("matchMedia", (query: string) => {
+    const max = /max-width:\s*([\d.]+)px/.exec(query);
+    const min = /min-width:\s*([\d.]+)px/.exec(query);
+    const matches = max ? width <= Number(max[1]) : min ? width >= Number(min[1]) : false;
+    return {
+      matches,
+      media: query,
+      onchange: null,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      dispatchEvent: () => false,
+    };
+  });
+}
+
 describe("LeagueHomePage off-season banner", () => {
+  beforeEach(() => {
+    stubViewport(800);
+  });
+
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
@@ -287,9 +311,6 @@ describe("LeagueHomePage off-season banner", () => {
     expect(confirm.className).toContain("MuiButton-contained");
     expect(confirm.className).toContain("MuiButton-colorPrimary");
     expect(getComputedStyle(confirm).backgroundColor).not.toBe("rgb(255, 215, 0)");
-    fireEvent.click(confirm);
-    expect(screen.getByRole("dialog", { name: "Renew league" })).toBeTruthy();
-    expect(screen.queryByText("League renewed. Invitations sent.")).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
@@ -307,6 +328,192 @@ describe("LeagueHomePage off-season banner", () => {
     });
     expect(document.activeElement).toBe(bannerButton);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("is full-screen below 768px and centered from 768px up", async () => {
+    stubViewport(767);
+    setup({ isAdmin: true, latestYear: 2026, finalizedYear: 2026 });
+    await renderHome();
+    fireEvent.click(screen.getByRole("button", { name: "Renew league" }));
+    expect(screen.getByRole("dialog", { name: "Renew league" }).className).toContain(
+      "MuiDialog-paperFullScreen",
+    );
+
+    cleanup();
+    stubViewport(768);
+    setup({ isAdmin: true, latestYear: 2026, finalizedYear: 2026 });
+    await renderHome();
+    fireEvent.click(screen.getByRole("button", { name: "Renew league" }));
+    const wide = screen.getByRole("dialog", { name: "Renew league" });
+    expect(wide.className).not.toContain("MuiDialog-paperFullScreen");
+    expect(wide.id).toBe("renew-confirm");
+  });
+
+  function jsonResponse(status: number, body: unknown) {
+    return new Response(JSON.stringify(body), {
+      status,
+      headers: { "content-type": "application/json" },
+    });
+  }
+
+  async function openRenewDialog() {
+    setup({ isAdmin: true, latestYear: 2026, finalizedYear: 2026 });
+    await renderHome();
+    fireEvent.click(screen.getByRole("button", { name: "Renew league" }));
+    return screen.getByRole("dialog", { name: "Renew league" });
+  }
+
+  it("posts the renewal URL and announces when the league is renewed", async () => {
+    const fetchMock = vi.fn(async () =>
+      jsonResponse(200, { created: 1, sent: 1, failed: 0 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const dialog = await openRenewDialog();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Renew league" }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledWith(
+      `/api/leagues/${LEAGUE_ID}/renewal`,
+      expect.objectContaining({ method: "POST", credentials: "include" }),
+    );
+    const live = screen.getByText("League renewed. Invitations sent.");
+    expect(live.getAttribute("aria-live")).toBe("polite");
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  it("closes and refreshes on 409 without the renewed or try-again sentences", async () => {
+    const fetchMock = vi.fn(async () =>
+      jsonResponse(409, {
+        error: { code: "SEASON_NOT_OVER", message: "This season is not over" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const dialog = await openRenewDialog();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Renew league" }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(screen.queryByText("League renewed. Invitations sent.")).toBeNull();
+    expect(screen.queryByText("The league was not renewed. Try again.")).toBeNull();
+    expect(screen.queryByText("This season is not over")).toBeNull();
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the dialog open with the try-again sentence when renewal returns 500", async () => {
+    const fetchMock = vi.fn(async () =>
+      jsonResponse(500, {
+        error: { code: "INTERNAL_ERROR", message: "Something went wrong" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const dialog = await openRenewDialog();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Renew league" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("The league was not renewed. Try again.")).toBeTruthy();
+    });
+    expect(screen.getByRole("dialog", { name: "Renew league" })).toBeTruthy();
+    expect(screen.queryByText("Something went wrong")).toBeNull();
+    const confirm = within(screen.getByRole("dialog")).getByRole("button", {
+      name: "Renew league",
+    }) as HTMLButtonElement;
+    expect(confirm.disabled).toBe(false);
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("keeps the dialog open with the try-again sentence when the renewal request fails", async () => {
+    const fetchMock = vi.fn(async () => {
+      throw new Error("network");
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const dialog = await openRenewDialog();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Renew league" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("The league was not renewed. Try again.")).toBeTruthy();
+    });
+    expect(screen.getByRole("dialog", { name: "Renew league" })).toBeTruthy();
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("shows the server message for 401 and 403 and not the try-again sentence", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResponse(401, { error: { code: "UNAUTHENTICATED", message: "Sign in required" } }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse(403, {
+          error: { code: "FORBIDDEN", message: "Admin access required for this league" },
+        }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const dialog = await openRenewDialog();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Renew league" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Sign in required")).toBeTruthy();
+    });
+    expect(screen.getByRole("dialog", { name: "Renew league" })).toBeTruthy();
+    expect(screen.queryByText("The league was not renewed. Try again.")).toBeNull();
+    expect(refresh).not.toHaveBeenCalled();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Renew league" }));
+    await waitFor(() => {
+      expect(screen.getByText("Admin access required for this league")).toBeTruthy();
+    });
+    expect(screen.queryByText("Sign in required")).toBeNull();
+    expect(screen.queryByText("The league was not renewed. Try again.")).toBeNull();
+    expect(screen.getByRole("dialog", { name: "Renew league" })).toBeTruthy();
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("disables confirm and leaves Cancel enabled while the renewal request is pending", async () => {
+    let resolveFetch: (response: Response) => void = () => {};
+    const fetchMock = vi.fn(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveFetch = resolve;
+        }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const dialog = await openRenewDialog();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Renew league" }));
+
+    await waitFor(() => {
+      const confirm = within(dialog).getByRole("button", { name: "Renew league" }) as HTMLButtonElement;
+      expect(confirm.disabled).toBe(true);
+    });
+    const cancel = within(dialog).getByRole("button", { name: "Cancel" }) as HTMLButtonElement;
+    expect(cancel.disabled).toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(cancel);
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolveFetch(
+        jsonResponse(500, {
+          error: { code: "INTERNAL_ERROR", message: "Something went wrong" },
+        }),
+      );
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByText("The league was not renewed. Try again.")).toBeNull();
+    expect(refresh).not.toHaveBeenCalled();
   });
 
   it("shows the banner for a superuser who has no membership", async () => {

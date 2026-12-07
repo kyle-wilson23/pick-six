@@ -16,6 +16,9 @@ export function hashInviteToken(rawToken: string): string {
   return createHash("sha256").update(rawToken, "utf8").digest("hex");
 }
 
+/** TTL for new invitations (AC1). Shared by admin invites and league renewal. */
+export const INVITATION_TTL_MS = 14 * 24 * 60 * 60 * 1000;
+
 /** Cap request body size abuse (seed uses 32 bytes → base64url ≈ 43 chars). */
 export const INVITE_TOKEN_MAX_LENGTH = 128;
 

@@ -7,19 +7,45 @@ import DialogContent from "@mui/material/DialogContent";
 import DialogTitle from "@mui/material/DialogTitle";
 import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
-import { alpha } from "@mui/material/styles";
+import { alpha, useTheme } from "@mui/material/styles";
+import useMediaQuery from "@mui/material/useMediaQuery";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 const INVITATION_COPY =
   "Renew this league for the new season. Every non-admin member from the ended season gets the existing invitation, once.";
 
+const OFF_SEASON_ANNOUNCEMENT = "Off-season. Renew league.";
+const RENEWED_ANNOUNCEMENT = "League renewed. Invitations sent.";
+const RENEW_FAILED = "The league was not renewed. Try again.";
+
+async function readErrorMessage(response: Response): Promise<string | null> {
+  try {
+    const body: unknown = await response.json();
+    if (typeof body !== "object" || body === null || !("error" in body)) {
+      return null;
+    }
+    const message = (body as { error?: { message?: unknown } }).error?.message;
+    return typeof message === "string" ? message : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Off-season notice for a league admin. The confirm button does not renew yet.
+ * Off-season notice for a league admin. Confirm opens the next season and invites ended-year members.
  */
-export function RenewLeagueBanner() {
+export function RenewLeagueBanner({ leagueId }: { leagueId: string }) {
+  const theme = useTheme();
+  const fullScreen = useMediaQuery(theme.breakpoints.down("md"));
+  const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [announcement, setAnnouncement] = useState(OFF_SEASON_ANNOUNCEMENT);
+  const [dialogError, setDialogError] = useState<string | null>(null);
   const renewButtonRef = useRef<HTMLButtonElement>(null);
   const wasOpenRef = useRef(false);
+  const pendingRef = useRef(false);
 
   useEffect(() => {
     if (wasOpenRef.current && !open) {
@@ -30,6 +56,47 @@ export function RenewLeagueBanner() {
 
   function closeDialog() {
     setOpen(false);
+  }
+
+  function openDialog() {
+    setDialogError(null);
+    setOpen(true);
+  }
+
+  async function confirmRenewal() {
+    if (pendingRef.current) {
+      return;
+    }
+    pendingRef.current = true;
+    setPending(true);
+    setDialogError(null);
+    try {
+      const response = await fetch(`/api/leagues/${leagueId}/renewal`, {
+        method: "POST",
+        credentials: "include",
+      });
+      if (response.status === 200) {
+        setAnnouncement(RENEWED_ANNOUNCEMENT);
+        setOpen(false);
+        router.refresh();
+        return;
+      }
+      if (response.status === 409) {
+        setOpen(false);
+        router.refresh();
+        return;
+      }
+      if (response.status === 401 || response.status === 403) {
+        setDialogError(await readErrorMessage(response));
+        return;
+      }
+      setDialogError(RENEW_FAILED);
+    } catch {
+      setDialogError(RENEW_FAILED);
+    } finally {
+      pendingRef.current = false;
+      setPending(false);
+    }
   }
 
   return (
@@ -65,7 +132,7 @@ export function RenewLeagueBanner() {
         type="button"
         variant="contained"
         disableElevation
-        onClick={() => setOpen(true)}
+        onClick={openDialog}
         sx={(theme) => ({
           flexShrink: 0,
           width: { xs: "100%", md: "auto" },
@@ -102,12 +169,13 @@ export function RenewLeagueBanner() {
           pointerEvents: "none",
         }}
       >
-        Off-season. Renew league.
+        {announcement}
       </Typography>
 
       <Dialog
         open={open}
         onClose={closeDialog}
+        fullScreen={fullScreen}
         fullWidth
         maxWidth="sm"
         aria-labelledby="renew-confirm-title"
@@ -115,15 +183,28 @@ export function RenewLeagueBanner() {
       >
         <DialogTitle id="renew-confirm-title">Renew league</DialogTitle>
         <DialogContent>
-          <Typography component="p" variant="body1" color="text.primary">
-            {INVITATION_COPY}
-          </Typography>
+          <Stack spacing={1.5}>
+            <Typography component="p" variant="body1" color="text.primary">
+              {INVITATION_COPY}
+            </Typography>
+            {dialogError ? (
+              <Typography component="p" variant="body1" color="error" role="alert">
+                {dialogError}
+              </Typography>
+            ) : null}
+          </Stack>
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2 }}>
           <Button type="button" onClick={closeDialog}>
             Cancel
           </Button>
-          <Button type="button" variant="contained" color="primary">
+          <Button
+            type="button"
+            variant="contained"
+            color="primary"
+            disabled={pending}
+            onClick={() => void confirmRenewal()}
+          >
             Renew league
           </Button>
         </DialogActions>

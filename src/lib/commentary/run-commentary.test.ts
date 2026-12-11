@@ -236,23 +236,26 @@ describe("runCommentary", () => {
     expect(prompt).toContain("Use only these rows.");
     expect(prompt).toContain("The current season is 2026.");
     expect(prompt).toContain("The digest week is 4.");
-    expect(prompt).toContain("Do not write about 2026.");
-    expect(prompt).toContain("That year is context, not a line.");
+    expect(prompt).toContain(
+      "When these rows include 2026, a cross-year span ends in 2026, through week 4. Do not stop that span at an earlier year.",
+    );
+    expect(prompt).toContain("A sentence that is only 2026 is not a line.");
+    expect(prompt).not.toContain("Do not write about 2026.");
     expect(prompt).toContain(
       "Prefer the digest week in earlier years. A past-season streak, a season high or low, or another pattern may cite a different week.",
     );
     expect(prompt).not.toContain("this season only as the latest point");
     expect(prompt).toContain(
-      "Troy Wefers won 16 weeks in a row to open 2024, weeks 1 through 16. Week 1 was a 2-point win on NE. He finished with 18 points, the highest total in 2021–2025.",
+      "Troy Wefers won 16 weeks in a row to open 2024, weeks 1 through 16. Week 1 was a 2-point win on NE. He finished with 18 points, the highest total in 2021–2026.",
     );
     expect(prompt).toContain(
-      "In 2022 week 10, four players scored 2 points on WAS. That is the only week in 2021–2025 with four 2-point results.",
+      "In 2022 week 10, four players scored 2 points on WAS. That is the only week in 2021–2026 with four 2-point results.",
     );
     expect(prompt).toContain(
-      "Webster Steele picked TB in week 13 in 2022, 2023, and 2024, and won each time.",
+      "Webster Steele picked TB in the same week in 2022, 2023, and 2026, and won each time.",
     );
     expect(prompt).toContain(
-      "In week 8, Webster Steele scored 2 points on TB in 2022, 2023, and 2024.",
+      "In the same week, Webster Steele scored 2 points on TB in 2022, 2023, and 2026.",
     );
     expect(prompt).not.toContain(
       "Through week 11 of 2026 the league already has six 2-point results. 2025 had none in 18 weeks.",
@@ -300,10 +303,59 @@ describe("runCommentary", () => {
     expect(prompt).toContain(JSON.stringify(history));
     expect(prompt).toContain("The current season is 2019.");
     expect(prompt).toContain("The digest week is 11.");
-    expect(prompt).toContain("Do not write about 2019.");
+    expect(prompt).toContain(
+      "When these rows include 2019, a cross-year span ends in 2019, through week 11. Do not stop that span at an earlier year.",
+    );
+    expect(prompt).toContain("A sentence that is only 2019 is not a line.");
     expect(prompt).not.toContain("this season only as the latest point");
     expect(result.sentences).toEqual([sentence]);
     expect(row?.sentences).toEqual([sentence]);
+  });
+
+  it("shows the current season through the digest week and stores a span that ends there", async () => {
+    const throughWeek: CommentaryWeekViewRow = {
+      personId: "person-1",
+      userDisplayName: "Alice",
+      year: YEAR,
+      week: WEEK,
+      outcome: "WIN",
+      points: 2,
+      teamAbbreviation: "BUF",
+    };
+    const afterWeek: CommentaryWeekViewRow = {
+      personId: "person-1",
+      userDisplayName: "Alice",
+      year: YEAR,
+      week: WEEK + 1,
+      outcome: "WIN",
+      points: 2,
+      teamAbbreviation: "NE",
+    };
+    const span = "Across 2024 and 2026, Alice scored 2 points in week 4 on BUF.";
+    const onlyCurrent = "Alice scored 2 points on BUF in week 4 of 2026.";
+    const laterSpan = "Across 2024 and 2026, Alice scored 2 points in week 5 on NE.";
+    mocks.loadCommentaryWeekView.mockResolvedValue([...view, throughWeek, afterWeek]);
+    mocks.generateText.mockResolvedValueOnce(
+      modelResult(
+        [line(throughWeek, span), line(throughWeek, onlyCurrent), line(afterWeek, laterSpan)],
+        1_000_000,
+      ),
+    );
+
+    const result = await runCommentary({
+      leagueId: LEAGUE_ID,
+      nflSeasonYear: YEAR,
+      weekNumber: WEEK,
+    });
+
+    const prompt = mocks.generateText.mock.calls[0][0].prompt as string;
+    expect(prompt).toContain(JSON.stringify(throughWeek));
+    expect(prompt).not.toContain(JSON.stringify(afterWeek));
+    expect(prompt).toContain(
+      "When these rows include 2026, a cross-year span ends in 2026, through week 4. Do not stop that span at an earlier year.",
+    );
+    expect(result.sentences).toEqual([span]);
+    expect(row?.sentences).toEqual([span]);
   });
 
   it("completes on a gapped view and stores only the sentence that names years on it", async () => {

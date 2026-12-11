@@ -44,12 +44,15 @@ function stopReasonFor(error: unknown): string {
   return "model call failed";
 }
 
-const VOICE_SAMPLES = [
-  "Troy Wefers won 16 weeks in a row to open 2024, weeks 1 through 16. Week 1 was a 2-point win on NE. He finished with 18 points, the highest total in 2021–2025.",
-  "In 2022 week 10, four players scored 2 points on WAS. That is the only week in 2021–2025 with four 2-point results.",
-  "Webster Steele picked TB in week 13 in 2022, 2023, and 2024, and won each time.",
-  "In week 8, Webster Steele scored 2 points on TB in 2022, 2023, and 2024.",
-] as const;
+function voiceSamples(digestYear: number): string[] {
+  const spanEnd = digestYear > 2024 ? digestYear : 2024;
+  return [
+    `Troy Wefers won 16 weeks in a row to open 2024, weeks 1 through 16. Week 1 was a 2-point win on NE. He finished with 18 points, the highest total in 2021–${spanEnd}.`,
+    `In 2022 week 10, four players scored 2 points on WAS. That is the only week in 2021–${spanEnd} with four 2-point results.`,
+    `Webster Steele picked TB in the same week in 2022, 2023, and ${spanEnd}, and won each time.`,
+    `In the same week, Webster Steele scored 2 points on TB in 2022, 2023, and ${spanEnd}.`,
+  ];
+}
 
 const REJECTED_SINGLE_RESULT = "Webster Steele won in 2024 week 13 on TB for 1 point.";
 
@@ -69,12 +72,15 @@ function commentaryPrompt(args: {
   kept: readonly string[];
   dropped: readonly string[];
 }): string {
-  const rows = args.rows.filter((row) => row.year !== args.digestYear);
+  const rows = args.rows.filter(
+    (row) => row.year !== args.digestYear || row.week <= args.digestWeek,
+  );
   return [
     "Each line needs the sentence plus personId, year, week, outcome, points, and team. Copy those cells from these rows. Copy teamAbbreviation into team.",
     "Use only these rows.",
     `The current season is ${args.digestYear}. The digest week is ${args.digestWeek}.`,
-    `Do not write about ${args.digestYear}. That year is context, not a line.`,
+    `When these rows include ${args.digestYear}, a cross-year span ends in ${args.digestYear}, through week ${args.digestWeek}. Do not stop that span at an earlier year.`,
+    `A sentence that is only ${args.digestYear} is not a line.`,
     "Prefer the digest week in earlier years. A past-season streak, a season high or low, or another pattern may cite a different week.",
     "Name only years present in these rows.",
     'Write "1 point" or "2 points."',
@@ -83,7 +89,7 @@ function commentaryPrompt(args: {
     "Whether a line is the only or the highest is your reading of the rows.",
     "These samples are voice only. The names in them are not rows.",
     "Do not copy a sample sentence unless the rows show that event.",
-    ...VOICE_SAMPLES,
+    ...voiceSamples(args.digestYear),
     `Rejected: "${REJECTED_SINGLE_RESULT}"`,
     'Do not write "X won in YEAR week N playing for TEAM with P points."',
     namedSentences("Already said for this league:", args.alreadySaid),

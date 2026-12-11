@@ -29,10 +29,26 @@ const SCORED_SINGLE_RESULT =
 
 function loneSingleResultTemplate(sentence: string): boolean {
   if (WIDER_THAN_ONE_RESULT.test(sentence)) return false;
-  if (new Set(citedYears(sentence)).size >= 2) return false;
   if (SINGLE_RESULT_TEMPLATE.test(sentence)) return true;
+  if (new Set(citedYears(sentence)).size >= 2) return false;
   if (/\b(?:players|people)\b/i.test(sentence)) return false;
   return SCORED_SINGLE_RESULT.test(sentence);
+}
+
+function yearsOnViewThroughDigest(
+  rows: CommentaryWeekViewRow[],
+  digest: { year: number; week: number },
+): Set<number> {
+  const years = new Set<number>();
+  for (const row of rows) {
+    if (row.year === digest.year && row.week > digest.week) continue;
+    years.add(row.year);
+  }
+  return years;
+}
+
+function namesEarlierYear(years: number[], yearsOnView: ReadonlySet<number>, digestYear: number): boolean {
+  return years.some((year) => year < digestYear && yearsOnView.has(year));
 }
 
 function sentenceDropped(
@@ -44,9 +60,10 @@ function sentenceDropped(
   if (sentence === QUIET_WEEK_SENTENCE) return true;
   if (BANNED_PHRASE.test(sentence)) return true;
   if (loneSingleResultTemplate(sentence)) return true;
-  if (citedYears(sentence).includes(digestYear)) return true;
+  const years = citedYears(sentence);
+  if (years.includes(digestYear) && !namesEarlierYear(years, yearsOnView, digestYear)) return true;
   if (!namesFourDigitYear(sentence) && YEAR_COMPARISON.test(sentence)) return true;
-  return citedYears(sentence).some((year) => !yearsOnView.has(year));
+  return years.some((year) => !yearsOnView.has(year));
 }
 
 function citedTeam(team: string | null | undefined): string | null {
@@ -66,8 +83,9 @@ function cellKey(personId: string, year: number, week: number): string {
 
 /**
  * Keep a sentence only when person, year, and week hit one row and the cells match.
- * A cited digest year is dropped, and a sentence that names that year is dropped.
- * The digest week is not a filter. Does not rewrite the sentence and does not pad the list.
+ * A current-season week after the digest week is not cited.
+ * A sentence that names the digest year is kept only when it also names an earlier year
+ * on the view through that week. Does not rewrite the sentence and does not pad the list.
  */
 export function confirmCommentaryLines(
   lines: CommentaryLine[],
@@ -79,11 +97,17 @@ export function confirmCommentaryLines(
     const key = cellKey(row.personId, row.year, row.week);
     if (!byCell.has(key)) byCell.set(key, row);
   }
-  const yearsOnView = new Set(rows.map((row) => row.year));
+  const yearsOnView = yearsOnViewThroughDigest(rows, digest);
   const confirmed: string[] = [];
   for (const line of lines) {
     if (confirmed.length >= MAX_CONFIRMED) break;
-    if (line.year === digest.year) continue;
+    if (line.year === digest.year) {
+      if (line.week > digest.week) continue;
+      const years = citedYears(line.sentence);
+      if (!years.includes(digest.year) || !namesEarlierYear(years, yearsOnView, digest.year)) {
+        continue;
+      }
+    }
     const row = byCell.get(cellKey(line.personId, line.year, line.week));
     if (row == null || !cellsMatch(line, row)) continue;
     if (sentenceDropped(line.sentence, yearsOnView, digest.year)) continue;

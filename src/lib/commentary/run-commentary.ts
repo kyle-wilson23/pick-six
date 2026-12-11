@@ -56,6 +56,9 @@ function voiceSamples(digestYear: number): string[] {
 
 const REJECTED_SINGLE_RESULT = "Webster Steele won in 2024 week 13 on TB for 1 point.";
 
+const REJECTED_ONE_POINT_CROWD =
+  "In 2021 week 14, players like Gordo, Alex, Ben, Kevin, Kyle, and Jordan scored 1 point with various teams, marking a notable week in that year.";
+
 function namedSentences(heading: string, sentences: readonly string[]): string {
   const lines = sentences
     .map((sentence) => sentence.replace(/\s+/g, " ").trim())
@@ -85,6 +88,7 @@ function commentaryPrompt(args: {
     `A sentence that is only ${args.digestYear} is not a line.`,
     "Name only years present in these rows.",
     'Write "1 point" or "2 points."',
+    "1 point is the ordinary correct pick. A line whose news is that several people scored 1 point in one week is not a fact, whether the teams match or vary, and it does not fill the second line. Do not call that week notable. A streak, a season high or low, several people scoring 2 on the same team, the same person and week across years, and a week of misses still count.",
     "The three kept sentences use different shapes. Do not write three sentences that share a shape.",
     "A worthwhile line is one of: a year-to-date span of more than one year that ends in the digest year through the digest week; a streak with its weeks; a season point total that is the high or the low in the loaded years; several people scoring 2 on the same team in one week; the same person, team, and week across named years; who has the most 2-point weeks; a year with no 2-point week, beside the other years' counts; a bad season of real picks; a repeated team-and-week with mixed results. A week with no team can be included when its count is stated.",
     "Whether a line is the only or the highest is your reading of the rows.",
@@ -92,6 +96,7 @@ function commentaryPrompt(args: {
     "Do not copy a sample sentence unless the rows show that event.",
     ...voiceSamples(args.digestYear),
     `Rejected: "${REJECTED_SINGLE_RESULT}"`,
+    `Rejected: "${REJECTED_ONE_POINT_CROWD}"`,
     'Do not write "X won in YEAR week N playing for TEAM with P points."',
     namedSentences("Already said for this league:", args.alreadySaid),
     namedSentences("Kept this run:", args.kept),

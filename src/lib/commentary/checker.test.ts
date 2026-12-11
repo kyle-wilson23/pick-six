@@ -370,6 +370,108 @@ describe("confirmCommentaryLines", () => {
     ).toEqual([sentence]);
   });
 
+  it("drops an ordinary crowd of 1-point picks in one week", () => {
+    const sentence =
+      "In 2021 week 14, players like Gordo, Alex, Ben, Kevin, Kyle, and Jordan scored 1 point with various teams, marking a notable week in that year.";
+    const past: CommentaryWeekViewRow = {
+      ...alice,
+      year: 2021,
+      week: 14,
+      points: 1,
+      teamAbbreviation: "KC",
+    };
+    expect(
+      confirmCommentaryLines(
+        [line({ sentence, year: 2021, week: 14, points: 1, team: "KC" })],
+        [past],
+        digest,
+      ),
+    ).toEqual([]);
+  });
+
+  it("drops a same-team 1-point crowd and a name list without the word players", () => {
+    const sameTeam = "Four players scored 1 point on KC in week 14 of 2021.";
+    const names = "Gordo, Alex, Ben, and Kyle scored 1 point on KC in 2021 week 14.";
+    const various = "Kyle scored 1 point with various teams in 2021 week 14.";
+    const past: CommentaryWeekViewRow = {
+      ...alice,
+      year: 2021,
+      week: 14,
+      points: 1,
+      teamAbbreviation: "KC",
+    };
+    const cited = line({ year: 2021, week: 14, points: 1, team: "KC" });
+    expect(
+      confirmCommentaryLines([line({ ...cited, sentence: sameTeam })], [past], digest),
+    ).toEqual([]);
+    expect(
+      confirmCommentaryLines([line({ ...cited, sentence: names })], [past], digest),
+    ).toEqual([]);
+    expect(
+      confirmCommentaryLines([line({ ...cited, sentence: various })], [past], digest),
+    ).toEqual([]);
+  });
+
+  it("keeps a 1-point mention that is a streak, a low, a miss week, a 2-point crowd, or two years", () => {
+    const streak = "Players ran a five-week streak of 1 point in 2024.";
+    const low = "Four players scored 1 point in week 14, the low for 2021.";
+    const misses = "In 2021 week 14, six players scored 0 points.";
+    const twos = "Four players scored 2 points on KC, and one player scored 1 point, in week 14 of 2021.";
+    const across = "Across 2022 and 2024, players scored 1 point in week 8 on KC.";
+    const y2021: CommentaryWeekViewRow = {
+      ...alice,
+      year: 2021,
+      week: 14,
+      points: 1,
+      teamAbbreviation: "KC",
+    };
+    const y2024: CommentaryWeekViewRow = { ...y2021, year: 2024, week: 8 };
+    const y2022: CommentaryWeekViewRow = { ...y2024, year: 2022 };
+    const miss: CommentaryWeekViewRow = { ...y2021, outcome: "LOSS", points: 0, teamAbbreviation: null };
+    const two: CommentaryWeekViewRow = { ...y2021, points: 2 };
+    expect(
+      confirmCommentaryLines([line({ sentence: streak, year: 2024, week: 8, points: 1, team: "KC" })], [y2024], digest),
+    ).toEqual([streak]);
+    expect(
+      confirmCommentaryLines([line({ sentence: low, year: 2021, week: 14, points: 1, team: "KC" })], [y2021], digest),
+    ).toEqual([low]);
+    expect(
+      confirmCommentaryLines(
+        [line({ sentence: misses, year: 2021, week: 14, outcome: "LOSS", points: 0, team: null })],
+        [miss],
+        digest,
+      ),
+    ).toEqual([misses]);
+    expect(
+      confirmCommentaryLines([line({ sentence: twos, year: 2021, week: 14, points: 2, team: "KC" })], [two], digest),
+    ).toEqual([twos]);
+    expect(
+      confirmCommentaryLines(
+        [line({ sentence: across, year: 2024, week: 8, points: 1, team: "KC" })],
+        [y2022, y2024],
+        digest,
+      ),
+    ).toEqual([across]);
+  });
+
+  it("keeps a 1-point crowd when the sentence is a wider claim", () => {
+    const sentence = "2021 week 14 was the only week four players scored 1 point.";
+    const past: CommentaryWeekViewRow = {
+      ...alice,
+      year: 2021,
+      week: 14,
+      points: 1,
+      teamAbbreviation: "KC",
+    };
+    expect(
+      confirmCommentaryLines(
+        [line({ sentence, year: 2021, week: 14, points: 1, team: "KC" })],
+        [past],
+        digest,
+      ),
+    ).toEqual([sentence]);
+  });
+
   it("keeps several players or people scoring on one team in a past year", () => {
     const players = "Four players scored 2 points on NYG in week 7 of 2024.";
     const people = "Two people scored 2 points on NYG in week 7 of 2024.";

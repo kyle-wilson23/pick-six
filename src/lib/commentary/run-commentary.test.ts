@@ -271,6 +271,12 @@ describe("runCommentary", () => {
     expect(prompt).toContain("Webster Steele won in 2024 week 13 on TB for 1 point.");
     expect(prompt).toContain("X won in YEAR week N playing for TEAM with P points");
     expect(prompt).toContain('Write "1 point" or "2 points."');
+    expect(prompt).toContain(
+      "1 point is the ordinary correct pick. A line whose news is that several people scored 1 point in one week is not a fact, whether the teams match or vary, and it does not fill the second line. Do not call that week notable. A streak, a season high or low, several people scoring 2 on the same team, the same person and week across years, and a week of misses still count.",
+    );
+    expect(prompt).toContain(
+      'Rejected: "In 2021 week 14, players like Gordo, Alex, Ben, Kevin, Kyle, and Jordan scored 1 point with various teams, marking a notable week in that year."',
+    );
     expect(prompt).toContain("different shapes");
     expect(prompt).not.toMatch(/this week only/i);
     expect(prompt).toContain("Alice");

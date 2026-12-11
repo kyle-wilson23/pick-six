@@ -35,6 +35,30 @@ function loneSingleResultTemplate(sentence: string): boolean {
   return SCORED_SINGLE_RESULT.test(sentence);
 }
 
+function mentionsOrdinaryPoint(sentence: string): boolean {
+  return /\b1[\s-]?points?\b/i.test(sentence) || /\bone point\b/i.test(sentence);
+}
+
+function crowdOfPeople(sentence: string): boolean {
+  if (/\b(?:players|people|player)\b/i.test(sentence)) return true;
+  if (/\bvarious teams\b/i.test(sentence)) return true;
+  const nameList = sentence.match(/\b[A-Z][a-z]+,/g);
+  return (nameList?.length ?? 0) >= 2;
+}
+
+/**
+ * Several people scoring 1 point in one week is the ordinary correct pick.
+ * A streak, a high or low, a 2-point result, or a span of years is a different fact.
+ */
+function ordinaryOnePointCrowd(sentence: string): boolean {
+  if (!mentionsOrdinaryPoint(sentence)) return false;
+  if (/\b2[\s-]?points?\b/i.test(sentence)) return false;
+  if (WIDER_THAN_ONE_RESULT.test(sentence)) return false;
+  if (/\b(?:streak|weeks|the high|the low)\b/i.test(sentence)) return false;
+  if (new Set(citedYears(sentence)).size >= 2) return false;
+  return crowdOfPeople(sentence);
+}
+
 function yearsOnViewThroughDigest(
   rows: CommentaryWeekViewRow[],
   digest: { year: number; week: number },
@@ -60,6 +84,7 @@ function sentenceDropped(
   if (sentence === QUIET_WEEK_SENTENCE) return true;
   if (BANNED_PHRASE.test(sentence)) return true;
   if (loneSingleResultTemplate(sentence)) return true;
+  if (ordinaryOnePointCrowd(sentence)) return true;
   const years = citedYears(sentence);
   if (years.includes(digestYear) && !namesEarlierYear(years, yearsOnView, digestYear)) return true;
   if (!namesFourDigitYear(sentence) && YEAR_COMPARISON.test(sentence)) return true;

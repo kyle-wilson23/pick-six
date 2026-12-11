@@ -237,13 +237,18 @@ describe("runCommentary", () => {
     expect(prompt).toContain("The current season is 2026.");
     expect(prompt).toContain("The digest week is 4.");
     expect(prompt).toContain(
-      "When these rows include 2026, a cross-year span ends in 2026, through week 4. Do not stop that span at an earlier year.",
+      [
+        "First, write this before any other line when these rows include 2026: a year-to-date line is a span of more than one year that ends in 2026 through week 4 and names an earlier year in these rows. Do not stop that span at an earlier year.",
+        "Second, write this next when an earlier year in these rows has week 4: a record or other interesting fact about that week in one or more earlier years. One past season is enough.",
+        "Write those in that order only when the rows support them. After them, a past-season streak, a season high or low that is not that year-to-date line, or a fact about a different week may still be written.",
+      ].join("\n\n"),
     );
     expect(prompt).toContain("A sentence that is only 2026 is not a line.");
     expect(prompt).not.toContain("Do not write about 2026.");
     expect(prompt).toContain(
-      "Prefer the digest week in earlier years. A past-season streak, a season high or low, or another pattern may cite a different week.",
+      "a year-to-date span of more than one year that ends in the digest year through the digest week",
     );
+    expect(prompt).not.toContain("Prefer the digest week in earlier years.");
     expect(prompt).not.toContain("this season only as the latest point");
     expect(prompt).toContain(
       "Troy Wefers won 16 weeks in a row to open 2024, weeks 1 through 16. Week 1 was a 2-point win on NE. He finished with 18 points, the highest total in 2021–2026.",
@@ -260,7 +265,9 @@ describe("runCommentary", () => {
     expect(prompt).not.toContain(
       "Through week 11 of 2026 the league already has six 2-point results. 2025 had none in 18 weeks.",
     );
-    expect(prompt).toContain("These samples are voice only.");
+    expect(prompt).toContain(
+      "These samples are voice only. The names in them are not rows. Sample order is not the line order.",
+    );
     expect(prompt).toContain("Webster Steele won in 2024 week 13 on TB for 1 point.");
     expect(prompt).toContain("X won in YEAR week N playing for TEAM with P points");
     expect(prompt).toContain('Write "1 point" or "2 points."');
@@ -304,7 +311,11 @@ describe("runCommentary", () => {
     expect(prompt).toContain("The current season is 2019.");
     expect(prompt).toContain("The digest week is 11.");
     expect(prompt).toContain(
-      "When these rows include 2019, a cross-year span ends in 2019, through week 11. Do not stop that span at an earlier year.",
+      [
+        "First, write this before any other line when these rows include 2019: a year-to-date line is a span of more than one year that ends in 2019 through week 11 and names an earlier year in these rows. Do not stop that span at an earlier year.",
+        "Second, write this next when an earlier year in these rows has week 11: a record or other interesting fact about that week in one or more earlier years. One past season is enough.",
+        "Write those in that order only when the rows support them. After them, a past-season streak, a season high or low that is not that year-to-date line, or a fact about a different week may still be written.",
+      ].join("\n\n"),
     );
     expect(prompt).toContain("A sentence that is only 2019 is not a line.");
     expect(prompt).not.toContain("this season only as the latest point");
@@ -352,7 +363,7 @@ describe("runCommentary", () => {
     expect(prompt).toContain(JSON.stringify(throughWeek));
     expect(prompt).not.toContain(JSON.stringify(afterWeek));
     expect(prompt).toContain(
-      "When these rows include 2026, a cross-year span ends in 2026, through week 4. Do not stop that span at an earlier year.",
+      "First, write this before any other line when these rows include 2026: a year-to-date line is a span of more than one year that ends in 2026 through week 4 and names an earlier year in these rows. Do not stop that span at an earlier year.",
     );
     expect(result.sentences).toEqual([span]);
     expect(row?.sentences).toEqual([span]);

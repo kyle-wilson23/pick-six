@@ -8,7 +8,14 @@ const BANNED_PHRASE = /league history|all-time/i;
 
 /** One result in one week, including an optional comma after the year and the week. */
 const SINGLE_RESULT_TEMPLATE =
-  /\b(?:won|lost|tied) in \d{4},?\s+week \d+,?\s+(?:playing for \S+\s+with|on \S+\s+for)\s+\d+\s+points?\b/i;
+  /\b(?:won|lost|tied) in \d{4},?\s+week \d+,?\s+(?:(?:playing|played|plays) for \S+\s+(?:with|for)|on \S+\s+for|(?:with|using|by selecting|picked) \S+\s+(?:with|for))\s+\d+\s+points?\b/i;
+
+/** Members pick teams. A kept sentence names the team with "with". */
+export function rewriteTeamPlayPhrase(sentence: string): string {
+  return sentence.replace(/\b(?:playing|played|plays) for\b/gi, (_match, offset: number) => {
+    return sentence.slice(0, offset).trim() === "" ? "With" : "with";
+  });
+}
 
 const WIDER_THAN_ONE_RESULT = /\bin a row\b|\bstraight\b|\bhighest\b|\blowest\b|\bonly\b/i;
 
@@ -25,7 +32,7 @@ function citedYears(sentence: string): number[] {
 
 /** One person, one week, one year: "scored N points on TEAM in week W of YEAR". */
 const SCORED_SINGLE_RESULT =
-  /\bscored\s+\d+\s+points?\s+on\s+\S+\s+in\s+week\s+\d+\s+of\s+\d{4}\b/i;
+  /\bscored\s+\d+\s+points?\s+(?:on|with|using|by selecting|picked)\s+\S+\s+in\s+week\s+\d+\s+of\s+\d{4}\b/i;
 
 function loneSingleResultTemplate(sentence: string): boolean {
   if (WIDER_THAN_ONE_RESULT.test(sentence)) return false;
@@ -110,7 +117,9 @@ function cellKey(personId: string, year: number, week: number): string {
  * Keep a sentence only when person, year, and week hit one row and the cells match.
  * A current-season week after the digest week is not cited.
  * A sentence that names the digest year is kept only when it also names an earlier year
- * on the view through that week. Does not rewrite the sentence and does not pad the list.
+ * on the view through that week. A one-week restatement is judged on the original
+ * wording. A kept sentence then replaces playing for, played for, and plays for
+ * with "with". Does not pad the list.
  */
 export function confirmCommentaryLines(
   lines: CommentaryLine[],
@@ -136,7 +145,11 @@ export function confirmCommentaryLines(
     const row = byCell.get(cellKey(line.personId, line.year, line.week));
     if (row == null || !cellsMatch(line, row)) continue;
     if (sentenceDropped(line.sentence, yearsOnView, digest.year)) continue;
-    confirmed.push(line.sentence);
+    const rewritten = rewriteTeamPlayPhrase(line.sentence);
+    if (rewritten !== line.sentence && sentenceDropped(rewritten, yearsOnView, digest.year)) {
+      continue;
+    }
+    confirmed.push(rewritten);
   }
   return confirmed;
 }

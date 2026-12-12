@@ -269,7 +269,13 @@ describe("runCommentary", () => {
       "These samples are voice only. The names in them are not rows. Sample order is not the line order.",
     );
     expect(prompt).toContain("Webster Steele won in 2024 week 13 on TB for 1 point.");
-    expect(prompt).toContain("X won in YEAR week N playing for TEAM with P points");
+    expect(prompt).toContain("Members make picks. They do not play for a team.");
+    expect(prompt).toContain('Do not write "playing for," "played for," or "plays for."');
+    expect(prompt).toContain(
+      'Name the team with "with," "using," "by selecting," "picked," or "on."',
+    );
+    expect(prompt).toContain("X won in YEAR week N on TEAM for P points");
+    expect(prompt).not.toContain("playing for TEAM");
     expect(prompt).toContain('Write "1 point" or "2 points."');
     expect(prompt).toContain(
       "1 point is the ordinary correct pick. A line whose news is that several people scored 1 point in one week is not a fact, whether the teams match or vary, and it does not fill the second line. Do not call that week notable. A streak, a season high or low, several people scoring 2 on the same team, the same person and week across years, and a week of misses still count.",
@@ -476,6 +482,44 @@ describe("runCommentary", () => {
     expect(result.sentences).toEqual([streak, later]);
     expect(row?.status).toBe(CommentaryRunStatus.COMPLETED);
     expect(row?.sentences).toEqual([streak, later]);
+  });
+
+  it("stores a rewritten pick phrase without listing the original as dropped", async () => {
+    const rows = [{ ...view[0], year: 2022 }, ...view];
+    mocks.loadCommentaryWeekView.mockResolvedValue(rows);
+    const original = "Alice scored 2 points playing for BUF in 2022 and 2024.";
+    const rewritten = "Alice scored 2 points with BUF in 2022 and 2024.";
+    const next = "Bob lost every week of 2024.";
+    mocks.generateText
+      .mockResolvedValueOnce(modelResult([line(view[0], original)], 1_000))
+      .mockResolvedValueOnce(modelResult([line(view[1], next)], 1_000_000));
+
+    const result = await runCommentary({
+      leagueId: LEAGUE_ID,
+      nflSeasonYear: YEAR,
+      weekNumber: WEEK,
+    });
+
+    const secondPrompt = mocks.generateText.mock.calls[1][0].prompt as string;
+    expect(secondPrompt).toContain("Kept this run:\n- " + rewritten);
+    expect(secondPrompt).not.toContain(original);
+    expect(result.sentences).toEqual([rewritten, next]);
+  });
+
+  it("does not store a with rewrite of an already said playing-for sentence", async () => {
+    mocks.loadCommentaryWeekView.mockResolvedValue([{ ...view[0], year: 2022 }, ...view]);
+    const original = "Alice scored 2 points playing for BUF in 2022 and 2024.";
+    mocks.findMany.mockResolvedValue([{ sentences: [original] }]);
+    mocks.generateText.mockResolvedValueOnce(modelResult([line(view[0], original)], 1_000_000));
+
+    const result = await runCommentary({
+      leagueId: LEAGUE_ID,
+      nflSeasonYear: YEAR,
+      weekNumber: WEEK,
+    });
+
+    expect(result.sentences).toEqual([QUIET_WEEK_SENTENCE]);
+    expect(result.sentences).not.toContain("Alice scored 2 points with BUF in 2022 and 2024.");
   });
 
   it("lists a recovered sentence under kept and not under dropped on the third call", async () => {

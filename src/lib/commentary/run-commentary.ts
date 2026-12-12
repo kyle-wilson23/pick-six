@@ -5,7 +5,7 @@ import { CommentaryRunStatus, Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/db";
 
-import { confirmCommentaryLines } from "./checker";
+import { confirmCommentaryLines, rewriteTeamPlayPhrase } from "./checker";
 import { readCommentaryConfig, type CommentaryConfig } from "./commentary-config";
 import { digestCommentarySentences } from "./digest-sentences";
 import { ensureLeaguePersons } from "./ensure-league-persons";
@@ -97,7 +97,8 @@ function commentaryPrompt(args: {
     ...voiceSamples(args.digestYear),
     `Rejected: "${REJECTED_SINGLE_RESULT}"`,
     `Rejected: "${REJECTED_ONE_POINT_CROWD}"`,
-    'Do not write "X won in YEAR week N playing for TEAM with P points."',
+    'Members make picks. They do not play for a team. Do not write "playing for," "played for," or "plays for." Name the team with "with," "using," "by selecting," "picked," or "on."',
+    'Do not write "X won in YEAR week N on TEAM for P points."',
     namedSentences("Already said for this league:", args.alreadySaid),
     namedSentences("Kept this run:", args.kept),
     namedSentences("Dropped this run:", args.dropped),
@@ -266,15 +267,18 @@ async function executeCommentaryPass(args: {
         if (dropAt !== -1) dropped.splice(dropAt, 1);
       }
       for (const line of lines) {
-        if (keptSentences.has(line.sentence)) continue;
-        if (confirmed.includes(line.sentence)) continue;
+        const asKept = rewriteTeamPlayPhrase(line.sentence);
+        if (keptSentences.has(line.sentence) || keptSentences.has(asKept)) continue;
+        if (confirmed.includes(line.sentence) || confirmed.includes(asKept)) continue;
         if (line.sentence === QUIET_WEEK_SENTENCE || line.sentence.trim() === "") continue;
         if (!dropped.includes(line.sentence)) dropped.push(line.sentence);
       }
       for (const sentence of kept) {
         if (confirmed.length >= CONFIRMED_LINE_CAP) break;
         if (confirmed.includes(sentence)) continue;
-        if (alreadySaid?.includes(sentence)) continue;
+        if (alreadySaid?.some((said) => said === sentence || rewriteTeamPlayPhrase(said) === sentence)) {
+          continue;
+        }
         confirmed.push(sentence);
       }
       if (args.persistDuringPass) {

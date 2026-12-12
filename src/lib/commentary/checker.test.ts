@@ -113,6 +113,110 @@ describe("confirmCommentaryLines", () => {
     ).toEqual([]);
   });
 
+  it("drops a one-week restatement that names the team with a pick phrase", () => {
+    const prior: CommentaryWeekViewRow = {
+      ...alice,
+      year: 2024,
+      points: 1,
+      teamAbbreviation: "NE",
+    };
+    for (const sentence of [
+      "Kyle won in 2024 week 6 with NE for 1 point.",
+      "Kyle won in 2024 week 6 using NE for 1 point.",
+      "Kyle won in 2024 week 6 by selecting NE for 1 point.",
+      "Kyle won in 2024 week 6 picked NE for 1 point.",
+      "Kyle won in 2024 week 6 played for NE with 1 point.",
+      "Kyle won in 2024 week 6 plays for NE with 1 point.",
+      "Kyle won in 2024 week 6 playing for NE for 1 point.",
+      "Kyle won in 2024 week 6 with NE with 1 point.",
+    ]) {
+      expect(
+        confirmCommentaryLines(
+          [line({ sentence, year: 2024, points: 1, team: "NE" })],
+          [prior],
+          digest,
+        ),
+      ).toEqual([]);
+    }
+  });
+
+  it("keeps a longer fact that already says with", () => {
+    const rows: CommentaryWeekViewRow[] = [2022, 2024].map((year) => ({
+      ...alice,
+      year,
+      points: 2,
+      teamAbbreviation: "LAC",
+    }));
+    for (const sentence of [
+      "Kyle scored 2 points with LAC in 2022 and 2024.",
+      "Kyle scored 2 points using LAC in 2022 and 2024.",
+      "Kyle scored 2 points by selecting LAC in 2022 and 2024.",
+      "Kyle picked LAC and scored 2 points in 2022 and 2024.",
+      "Kyle scored 2 points on LAC in 2022 and 2024.",
+    ]) {
+      expect(
+        confirmCommentaryLines(
+          [line({ sentence, year: 2022, points: 2, team: "LAC" })],
+          rows,
+          digest,
+        ),
+      ).toEqual([sentence]);
+    }
+  });
+
+  it("drops a scored one-week line that names the team with a pick phrase", () => {
+    const sentence = "Kyle scored 1 point with NE in week 6 of 2024.";
+    const prior: CommentaryWeekViewRow = {
+      ...alice,
+      year: 2024,
+      points: 1,
+      teamAbbreviation: "NE",
+    };
+    expect(
+      confirmCommentaryLines(
+        [line({ sentence, year: 2024, points: 1, team: "NE" })],
+        [prior],
+        digest,
+      ),
+    ).toEqual([]);
+  });
+
+  it("stores a longer playing-for fact with the pick phrase", () => {
+    const rows: CommentaryWeekViewRow[] = [2022, 2024].map((year) => ({
+      ...alice,
+      year,
+      points: 2,
+      teamAbbreviation: "LAC",
+    }));
+    for (const phrase of ["playing for", "played for", "plays for"]) {
+      const sentence = `Kyle scored 2 points ${phrase} LAC in 2022 and 2024.`;
+      expect(
+        confirmCommentaryLines(
+          [line({ sentence, year: 2022, points: 2, team: "LAC" })],
+          rows,
+          digest,
+        ),
+      ).toEqual(["Kyle scored 2 points with LAC in 2022 and 2024."]);
+    }
+  });
+
+  it("capitalizes with when playing for starts the sentence", () => {
+    const sentence = "Playing for LAC, Kyle scored 2 points in 2022 and 2024.";
+    const rows: CommentaryWeekViewRow[] = [2022, 2024].map((year) => ({
+      ...alice,
+      year,
+      points: 2,
+      teamAbbreviation: "LAC",
+    }));
+    expect(
+      confirmCommentaryLines(
+        [line({ sentence, year: 2022, points: 2, team: "LAC" })],
+        rows,
+        digest,
+      ),
+    ).toEqual(["With LAC, Kyle scored 2 points in 2022 and 2024."]);
+  });
+
   it("drops a streak sentence that names the digest year", () => {
     const streak =
       "Alice won 4 weeks in a row to open 2026, weeks 1 through 4. Week 4 was a 2-point win on BUF.";

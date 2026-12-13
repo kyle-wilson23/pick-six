@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: '2026-04-11'
-last_updated: 12-6-2026 21:50 # story 12.3 done: confirm renewal and invite
+last_updated: 12-13-2026 12:31 # story 12.4 done: accept the invitation into the new season
 project: pick-six
 project_key: pick-six
 tracking_system: file-system
@@ -185,7 +185,7 @@ development_status:
   12-1-show-the-off-season-banner: done
   12-2-record-who-is-in-this-season: done
   12-3-confirm-renewal-and-invite-the-ended-season: done
-  12-4-accept-the-invitation-into-the-new-season: backlog
+  12-4-accept-the-invitation-into-the-new-season: done
   epic-12-retrospective: optional
 
   # Epic 13 — Review an earlier season (epics-league-renewal.md)

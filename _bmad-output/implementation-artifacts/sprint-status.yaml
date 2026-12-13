@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: '2026-04-11'
-last_updated: 12-13-2026 12:31 # story 12.4 done: accept the invitation into the new season
+last_updated: 12-13-2026 13:05 # story 13.4 added backlog: unaccepted member reviews past years
 project: pick-six
 project_key: pick-six
 tracking_system: file-system
@@ -193,6 +193,7 @@ development_status:
   13-1-review-an-earlier-year-on-standings: backlog
   13-2-review-an-earlier-year-on-my-picks: backlog
   13-3-review-an-earlier-year-on-results: backlog
+  13-4-let-a-returning-member-who-has-not-accepted-review-past-years: backlog # from 12.4 review; build after 13.1-13.3 (reuses the year control). Replaces 12.2/12.4 "cannot open the league": unaccepted member opens past years only (FR9); lists no longer 404
   epic-13-retrospective: optional
 
   # Epic 14 — Rename the league (epics-league-renewal.md)

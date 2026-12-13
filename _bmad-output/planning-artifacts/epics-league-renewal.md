@@ -42,11 +42,13 @@ FR4: Every non-admin member from the ended season is invited, including one who 
 
 FR5: Renewal keeps this same league and does not create a second league record. It reuses the existing invitation email and accept path. A new address creates an account. An address that already has an account signs in, or accepts immediately if already signed in as that email, or is told to switch accounts if signed in as someone else, then joins. A superuser email cannot accept an invitation. A person who joins with an existing account is the same person the book already uses. A person who does not return remains in the book. Imported years stay.
 
-FR6: A signed-in user can review an earlier season they were a member of on standings, history (My Picks), and results. Each page shows a year control at the top right, aligned with the page title. It defaults to the current season year, including when this user was not a member that year. Every other option is an earlier year this user was a member of this league, including a year with no picks. Choosing one shows that year's data on that page. Standings includes that year's biggest loser. Weekly commentary does not appear on these pages.
+FR6: A signed-in user can review an earlier season they were a member of on standings, history (My Picks), and results. Each page shows a year control at the top right, aligned with the page title. It defaults to the current season year, including when this user was not a member that year, except for a returning member who has not accepted the new season (FR9), whose default is their most recent year. Every other option is an earlier year this user was a member of this league, including a year with no picks. Choosing one shows that year's data on that page. Standings includes that year's biggest loser. Weekly commentary does not appear on these pages.
 
 FR7: The year control is absent from picks, rules, admin, invites, settings, and the league landing page.
 
 FR8: A league admin or the superuser can change the league's name from league settings. An edit icon beside the League name value opens a modal. Saving a new unique name stores it, and that name shows everywhere it is used, including the landing title. A blank name or a name another league already has is not saved. A member sees the name and cannot edit it from settings. Rename does not edit league type or any other settings field.
+
+FR9: A returning member who has not accepted the new season's invitation can open the league and see the years they were in on standings, history (My Picks), and results. The new season, and any later year they did not accept, is never listed or shown to them. The league landing page tells them they have not joined this season. Picks, rules, admin, invites, and settings stay closed to them, and they stay off the roster. This replaces the earlier rule that they cannot open the league at all. After they accept, they get the normal member view.
 
 ### NonFunctional Requirements
 
@@ -67,7 +69,7 @@ NFR5: Secrets stay server-only. Renewal adds no client-exposed credential. The n
 - A league's current season is the `Season` with the greatest `nflSeasonYear` for that league. `getCurrentNflSeasonYear` stays the process clock for NFL sync and crons only. The next season's year is the ended season's year plus one. Renewal does not fix the January label gap already tracked for that clock.
 - Participation is the per-year roster. Table `season_participations`, unique on `league_membership_id` and `nfl_season_year`, not on `Season` id. Columns snake_case via Prisma `@map`. One row per membership per season year. A row means that membership was in that year, including a year with no picks. The membership foreign key cascades on delete, so an account or league delete removes these rows with the membership. Renewal does not delete a membership.
 - The migration writes a participation row on the league's then-current season for every membership with role `ADMIN` or `MEMBER`, and skips the configured superuser email. Renewal does not add an ended-year row for a membership that does not already have one. It writes the new year only for role `ADMIN` memberships that already participate in the ended year. A superuser gets no row.
-- A non-superuser opens a league only with a participation row for the current season. The current roster is those same rows. When the new season becomes current, a membership with no participation row for that year is off the roster and cannot open the league. The membership row stays. Accept adds the new year's participation on that same row. Superuser access is unchanged. A superuser is still not a participant and still cannot pick.
+- A non-superuser opens a league's current-season surfaces only with a participation row for the current season. The current roster is those same rows. When the new season becomes current, a membership with no participation row for that year is off the roster. Until Story 13.4 ships, that member cannot open the league. After it, that member opens the league for the years they were in (FR9) and nothing else. The membership row stays. Accept adds the new year's participation on that same row. Superuser access is unchanged. A superuser is still not a participant and still cannot pick.
 - One season-over function. The banner and the renew guard both call it. The final week is `simulationWeekCount` when the league is a test league and that value is set; otherwise it is 18. The season is over when that week is included in `finalizedCompetitionWeekNumbers` for `resolveGamesForLeague` of that season. An empty game list is not over. Production and test share this function.
 - Renew is `POST /api/leagues/[leagueId]/renewal`. It is not `POST /api/leagues/[leagueId]/invitations`. It refuses unless the current season is over. One transaction inserts the next `Season`, writes the new year's admin participation, and creates invitation rows for every membership with role `MEMBER` that participates in the ended year, except the superuser email, including a member with no picks. It uses the existing token, TTL, template, and accept path, and it does not apply the already-a-member rejection. The unique league-year key is the race lock. After commit it sends with `sendInvitationEmail`. The renewal has succeeded and the dialog closes, even when some sends fail. The response reports sent and failed counts the same way the existing invite route does. It does not use the not-renewed error for a send failure. That error, and the open dialog, are only for a transaction that did not commit. A second confirm finds the new season current and not over, and creates nothing and sends nothing. While the request is in flight the confirm action is disabled and Cancel stays available.
 - `acceptLeagueInvitation` writes the current season's participation inside its existing transaction. It does not create a person when that membership already has one. A superuser email still cannot accept. No second signup path and no new invitation template.
@@ -112,6 +114,7 @@ FR5: Epic 12 — Same league, existing invite path, book preserved
 FR6: Epic 13 — Year review on standings, history, and results
 FR7: Epic 13 — No year control on the other pages
 FR8: Epic 14 — Rename from settings
+FR9: Epic 13 — A returning member who has not accepted reviews past years only
 
 ## Epic List
 
@@ -122,7 +125,7 @@ A league admin or the superuser sees the off-season banner after that season's f
 
 ### Epic 13: Review an earlier season
 On standings, history, and results, a signed-in user can open a year they belonged to this league, including a year with no picks and a year that exists only in the book. That page shows that year, standings includes that year's biggest loser, and weekly commentary stays off. The other pages keep their own year. Picks, rules, admin, invites, settings, and the landing page get no year control.
-**FRs covered:** FR6, FR7
+**FRs covered:** FR6, FR7, FR9
 
 ### Epic 14: Rename the league
 A league admin or the superuser changes the league name from the edit icon on settings. The new name shows everywhere, including the landing title. A blank or taken name is not saved. A member sees the name and no edit control.
@@ -351,9 +354,11 @@ So that I come back as the same person, and I am absent until I do.
 **Then** they are not on the roster and cannot open the league
 **And** their membership and their book rows remain
 
+_Revised 2026-12-13: "cannot open the league" holds for the new season only. Story 13.4 lets this member open the league for the years they were in. Stories 12.2 and 12.4 stay as built until 13.4 ships._
+
 ## Epic 13: Review an earlier season
 
-On standings, history, and results, a signed-in user can open a year they belonged to this league, including a year with no picks and a year that exists only in the book. That page shows that year, standings includes that year's biggest loser, and weekly commentary stays off. The other pages keep their own year. Picks, rules, admin, invites, settings, and the landing page get no year control.
+On standings, history, and results, a signed-in user can open a year they belonged to this league, including a year with no picks and a year that exists only in the book. That page shows that year, standings includes that year's biggest loser, and weekly commentary stays off. The other pages keep their own year. Picks, rules, admin, invites, settings, and the landing page get no year control. A returning member who has not accepted the new season's invitation opens the league the same way, for the years they were in, and never sees a year they did not accept.
 
 ### Story 13.1: Review an earlier year on standings
 
@@ -369,7 +374,7 @@ So that I can see that season's results, including that year's biggest loser.
 **Given** Standings, History, or Results
 **When** the page loads with no `seasonYear` query param, or with a year that is not in this user's list
 **Then** the year control shows the current season year
-**And** the current season year is an option even when this user has no participation row for it
+**And** the current season year is an option even when this user has no participation row for it, except for a returning member who has not accepted the new season (see Story 13.4), whose default is their most recent year and whose list never includes the current season year
 
 **Given** this user has a participation row for an earlier year, or a `BookRow` for an earlier year on their `LeaguePerson`
 **When** they open the control
@@ -476,6 +481,70 @@ So that I can see that year's games, including a test league's own slate.
 **When** the page renders
 **Then** weekly commentary is not read
 **And** Standings and My Picks are unchanged
+
+### Story 13.4: Let a returning member who has not accepted review past years
+
+As a returning player who has not accepted the new season's invitation yet,
+I want to open the league from my lists and see the years I was in,
+So that I keep my past results, picks, and standings, and I am not shown a season I did not join.
+
+**FRs covered:** FR4, FR5, FR9
+**UX-DRs covered:** UX-DR5, UX-DR8, UX-DR9
+
+Build after 13.1, 13.2, and 13.3. It reuses their year control. It replaces the rule in Stories 12.2 and 12.4 that this member cannot open the league.
+
+**Acceptance Criteria:**
+
+**Given** a renewed league whose new season is current, and a member who is not the superuser, has no participation row for that season, and has a participation row, or a `BookRow` on their `LeaguePerson`, for an earlier year
+**When** they open the league from Home, My Leagues, or a direct link
+**Then** the league opens instead of returning `notFound()`
+**And** the league is in Home, My Leagues, and `GET /api/leagues/joined`
+**And** their membership and their book rows remain
+
+**Given** that member is in the league
+**When** they open Standings, My Picks, or Results with no `seasonYear` query param, or with the new season's year, or with any year they were not in
+**Then** the page shows their most recent year from the list in Story 13.1
+**And** the year control never lists the new season's year, or any later year they did not accept
+**And** each page keeps its own year, as in Story 13.1
+
+**Given** that member opens a year they were in
+**When** the page renders
+**Then** they see that year's standings, their own picks, and that year's results, as Stories 13.1 through 13.3 define them
+**And** weekly commentary is not read
+
+**Given** that member opens the league landing page
+**When** the page renders
+**Then** it shows the league title and a note that they have not joined this season and can use their invitation email to join
+**And** it links to Standings, My Picks, and Results
+**And** it shows no roster, no renew banner, and no admin or hub shortcut for a hidden page
+
+**Given** that member
+**When** they try Picks, Rules, Admin, Invites, or Settings, by link or by API
+**Then** Picks, Rules, Admin, Invites, and Settings return `notFound()`
+**And** the picks and any other write API still refuse them with the existing not-a-participant response
+**And** the league tabs and the More menu list only Standings, My Picks, and Results, plus the landing page
+
+**Given** that member's Home or My Leagues card
+**When** it renders
+**Then** it does not show the new season as one they are in, and shows no pick or deadline status for it
+
+**Given** that member accepts the invitation
+**When** they open the league again
+**Then** they get the normal member view, the new season is in the year list and is the default, and Story 13.1 applies unchanged
+
+**Given** a membership with no participation row for any year and no `BookRow` on its person
+**When** that person opens the league
+**Then** they still cannot, and the league is not in their lists
+
+**Given** the superuser, a league admin, or a member who accepted
+**When** they open the league
+**Then** their access is unchanged
+
+**Given** this story is finished
+**When** the stored data is checked
+**Then** no `League`, `LeagueMembership`, `LeaguePerson`, `Pick`, `BookRow`, or `AuditLogEntry` was deleted
+**And** no participation row was written for them
+**And** no new route, table, email, or env var was added
 
 ## Epic 14: Rename the league
 

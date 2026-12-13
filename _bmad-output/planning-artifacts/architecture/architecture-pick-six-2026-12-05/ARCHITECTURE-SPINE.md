@@ -71,7 +71,7 @@ flowchart TD
 
 - **Binds:** CAP-1, CAP-2
 - **Prevents:** a non-accepter staying on the roster, or a renew that deletes their membership row
-- **Rule:** A non-superuser opens a league only with a participation row for the current season. The current roster is those same rows. When the new season becomes current, a membership with no participation row for that year is off the roster and cannot open the league. The membership row stays. Renew does not delete it. Accept adds the new year's participation on that same row. Superuser access is unchanged. A superuser is still not a participant and still cannot pick.
+- **Rule:** A non-superuser opens a league only with a participation row for the current season. The current roster is those same rows. When the new season becomes current, a membership with no participation row for that year is off the roster and cannot open the new season's surfaces; that person still opens the league for the years they were in (Story 13.4). The membership row stays. Renew does not delete it. Accept adds the new year's participation on that same row. Superuser access is unchanged. A superuser is still not a participant and still cannot pick.
 
 ### AD-5 — One season-over function [ADOPTED]
 

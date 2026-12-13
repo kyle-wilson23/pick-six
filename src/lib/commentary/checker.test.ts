@@ -454,6 +454,92 @@ describe("confirmCommentaryLines", () => {
     ).toEqual([]);
   });
 
+  describe("date-first lone score", () => {
+    const wk10: CommentaryWeekViewRow = { ...alice, year: 2022, week: 10, teamAbbreviation: "WAS" };
+    const cited = line({ year: 2022, week: 10, points: 2, team: "WAS" });
+
+    it("drops the same sentence for Jack, Gordo, and Scott", () => {
+      for (const name of ["Jack", "Gordo", "Scott"]) {
+        const sentence = `In 2022 week 10, ${name} scored 2 points on WAS.`;
+        expect(confirmCommentaryLines([{ ...cited, sentence }], [wk10], digest)).toEqual([]);
+      }
+    });
+
+    it("drops any point total, comma variants, and every team verb", () => {
+      const sentences = [
+        "In 2022 week 10, Jack scored 3 points on WAS.",
+        "In 2022, week 10, Jack scored 3 points with WAS.",
+        "In 2022, week 10, Jack scored 3 points using WAS.",
+        "In 2022 week 10, Jack scored 1 point by selecting WAS.",
+        "In 2022, week 10, Jack scored 3 points picked WAS.",
+        "2022 week 10, Jack scored 2 points on WAS.",
+        "In 2022 week 10, Kyle Wilson scored 2 points on WAS.",
+      ];
+      for (const sentence of sentences) {
+        const row = { ...wk10, points: sentence.includes("1 point ") ? 1 : sentence.includes("3 points") ? 3 : 2 };
+        const c = { ...cited, points: row.points };
+        expect(confirmCommentaryLines([{ ...c, sentence }], [row], digest)).toEqual([]);
+      }
+    });
+
+    it("keeps the grouped-players sentence as written", () => {
+      const sentence =
+        "In 2022 week 10, four players scored 2 points on WAS. That is the only week in the loaded years with four 2-point results.";
+      expect(confirmCommentaryLines([{ ...cited, sentence }], [wk10], digest)).toEqual([sentence]);
+    });
+
+    it("keeps a name list sharing the score as written", () => {
+      const sentence = "In 2022 week 10, Jack, Gordo, and Scott scored 2 points on WAS.";
+      expect(confirmCommentaryLines([{ ...cited, sentence }], [wk10], digest)).toEqual([sentence]);
+    });
+
+    it("keeps a date-first sentence naming a second year, a streak, a high, or a low", () => {
+      const y2024: CommentaryWeekViewRow = { ...wk10, year: 2024 };
+      const second = "In 2022 week 10, Jack scored 2 points on WAS, as in 2024.";
+      const streak = "In 2022 week 10, Jack scored 2 points on WAS for the second straight week.";
+      const high = "In 2022 week 10, Jack scored 2 points on WAS, the highest of the year.";
+      const low = "In 2022 week 10, Jack scored 2 points on WAS, the lowest of the year.";
+      expect(
+        confirmCommentaryLines([{ ...cited, sentence: second }], [wk10, y2024], digest),
+      ).toEqual([second]);
+      for (const sentence of [streak, high, low]) {
+        expect(confirmCommentaryLines([{ ...cited, sentence }], [wk10], digest)).toEqual([sentence]);
+      }
+    });
+
+    it("does not drop a sentence with no team through this form", () => {
+      const sentence = "In 2022 week 10, Jack scored 2 points.";
+      const noTeam: CommentaryWeekViewRow = { ...wk10, teamAbbreviation: null };
+      expect(
+        confirmCommentaryLines([{ ...cited, sentence, team: null }], [noTeam], digest),
+      ).toEqual([sentence]);
+    });
+
+    it("frees the slots: three lone copies then two valid lines confirm the two", () => {
+      const rows: CommentaryWeekViewRow[] = [
+        wk10,
+        { ...alice, year: 2024, week: 4, teamAbbreviation: "BUF" },
+        { ...alice, year: 2023, week: 4, teamAbbreviation: "BUF" },
+      ];
+      const copies = ["Jack", "Gordo", "Scott"].map((name) => ({
+        ...cited,
+        sentence: `In 2022 week 10, ${name} scored 2 points on WAS.`,
+      }));
+      const validA = "Alice's 2024 week 4 pick of BUF matched her 2023 pick.";
+      const validB = "Alice's 2023 week 4 pick of BUF is the same team as in 2024.";
+      const result = confirmCommentaryLines(
+        [
+          ...copies,
+          line({ sentence: validA, year: 2024, week: 4, points: 2, team: "BUF" }),
+          line({ sentence: validB, year: 2023, week: 4, points: 2, team: "BUF" }),
+        ],
+        rows,
+        digest,
+      );
+      expect(result).toEqual([validA, validB]);
+    });
+  });
+
   it("keeps a scored template that also names a second past year on the view", () => {
     const sentence =
       "Colin Heritage-Green scored 2 points on CLE in week 8 of 2024, and again in 2022.";

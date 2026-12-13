@@ -34,11 +34,20 @@ function citedYears(sentence: string): number[] {
 const SCORED_SINGLE_RESULT =
   /\bscored\s+\d+\s+points?\s+(?:on|with|using|by selecting|picked)\s+\S+\s+in\s+week\s+\d+\s+of\s+\d{4}\b/i;
 
+/**
+ * Year and week first, then one named person and one team, and nothing more:
+ * "In 2022 week 10, Jack scored 2 points on WAS." The name is one capitalized run of
+ * 1-4 tokens, so a comma or "and" name list cannot match. No `i` flag: names stay capitalized.
+ */
+const DATED_SINGLE_RESULT =
+  /^(?:In\s+)?\d{4},?\s+week\s+\d+,?\s+[A-Z][\w'’.-]*(?:\s+[A-Z][\w'’.-]*){0,3}\s+scored\s+\d+\s+points?\s+(?:on|with|using|by selecting|picked)\s+[A-Za-z]+\.?$/;
+
 function loneSingleResultTemplate(sentence: string): boolean {
   if (WIDER_THAN_ONE_RESULT.test(sentence)) return false;
   if (SINGLE_RESULT_TEMPLATE.test(sentence)) return true;
   if (new Set(citedYears(sentence)).size >= 2) return false;
   if (/\b(?:players|people)\b/i.test(sentence)) return false;
+  if (DATED_SINGLE_RESULT.test(sentence.trim())) return true;
   return SCORED_SINGLE_RESULT.test(sentence);
 }
 

@@ -602,6 +602,96 @@ describe("confirmCommentaryLines", () => {
     ).toEqual([]);
   });
 
+  it("drops one or two named people who scored 1 point in one week", () => {
+    const joined =
+      "In 2021 week 14, Gordo scored 1 point with LAC and Alex scored 1 point with LAC, marking a notable week in that year.";
+    const oneVerb =
+      "In 2021 week 14, Gordo and Alex scored 1 point on LAC, marking a notable week in that year.";
+    const past: CommentaryWeekViewRow = {
+      ...alice,
+      year: 2021,
+      week: 14,
+      points: 1,
+      teamAbbreviation: "LAC",
+    };
+    const cited = line({ year: 2021, week: 14, points: 1, team: "LAC" });
+    expect(
+      confirmCommentaryLines([line({ ...cited, sentence: joined })], [past], digest),
+    ).toEqual([]);
+    expect(
+      confirmCommentaryLines([line({ ...cited, sentence: oneVerb })], [past], digest),
+    ).toEqual([]);
+  });
+
+  it("drops one named person or a crowd who got 1 point, whatever the scoring verb", () => {
+    const one = "In 2021 week 14, Gordo scored 1 point with LAC, marking a notable week in that year.";
+    const crowdVerb = "Four players got 1 point on LAC in week 14 of 2021.";
+    const eachVerb = "In 2021 week 14, Gordo and Alex each took 1 point on LAC.";
+    const past: CommentaryWeekViewRow = {
+      ...alice,
+      year: 2021,
+      week: 14,
+      points: 1,
+      teamAbbreviation: "LAC",
+    };
+    const cited = line({ year: 2021, week: 14, points: 1, team: "LAC" });
+    for (const sentence of [one, crowdVerb, eachVerb]) {
+      expect(confirmCommentaryLines([line({ ...cited, sentence })], [past], digest)).toEqual([]);
+    }
+  });
+
+  it("keeps a margin of 1 point and a two-year 1-point sentence", () => {
+    const margins = [
+      "Kyle won 2021 by 1 point over Gordo.",
+      "Alex had a 1 point gap on Gordo in 2021.",
+      "Gordo finished 2021 behind Kyle with 1 point to make up.",
+      "Kyle took a 1 point lead in 2021.",
+    ];
+    const twoYears = "Gordo scored 1 point on KC in 2022 week 8 and in 2024.";
+    const y2021: CommentaryWeekViewRow = { ...alice, year: 2021, week: 14, points: 1, teamAbbreviation: "KC" };
+    const y2022: CommentaryWeekViewRow = {
+      ...alice,
+      year: 2022,
+      week: 8,
+      points: 1,
+      teamAbbreviation: "KC",
+    };
+    const y2024: CommentaryWeekViewRow = { ...y2022, year: 2024 };
+    for (const margin of margins) {
+      expect(
+        confirmCommentaryLines(
+          [line({ sentence: margin, year: 2021, week: 14, points: 1, team: "KC" })],
+          [y2021],
+          digest,
+        ),
+      ).toEqual([margin]);
+    }
+    expect(
+      confirmCommentaryLines(
+        [line({ sentence: twoYears, year: 2022, week: 8, points: 1, team: "KC" })],
+        [y2022, y2024],
+        digest,
+      ),
+    ).toEqual([twoYears]);
+  });
+
+  it("keeps a 1-point scorer that sits in a miss week, a streak, a high or low, or two weeks", () => {
+    const sentences = [
+      "Gordo scored 1 point in 2021 week 14 after he missed week 13.",
+      "In 2021 week 14, Gordo scored 1 point while five others had misses.",
+      "Gordo scored 1 point in each of five weeks of 2021.",
+      "Gordo scored 1 point in 2021 week 14, a season low.",
+      "Gordo scored 1 point in 2021 week 14, the season high for him.",
+      "Gordo scored 1 point in 2021 week 3 and again in week 9.",
+      "In 2021 week 14, Gordo scored 1 point and Alex scored 3 points.",
+    ];
+    const y2021: CommentaryWeekViewRow = { ...alice, year: 2021, week: 14, points: 1, teamAbbreviation: "KC" };
+    const cited = line({ year: 2021, week: 14, points: 1, team: "KC" });
+    for (const sentence of sentences) {
+      expect(confirmCommentaryLines([line({ ...cited, sentence })], [y2021], digest)).toEqual([sentence]);
+    }
+  });
+
   it("keeps a 1-point mention that is a streak, a low, a miss week, a 2-point crowd, or two years", () => {
     const streak = "Players ran a five-week streak of 1 point in 2024.";
     const low = "Four players scored 1 point in week 14, the low for 2021.";

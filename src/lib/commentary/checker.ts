@@ -55,6 +55,10 @@ function mentionsOrdinaryPoint(sentence: string): boolean {
   return /\b1[\s-]?points?\b/i.test(sentence) || /\bone point\b/i.test(sentence);
 }
 
+/** Someone scored, earned, won, picked, or had 1 point, in the same clause. */
+const SCORED_ONE_POINT =
+  /\b(?:scored|scores|scoring|earned|earns|earning|got|gets|took|takes|posted|collected|recorded|banked|notched|finished|won|wins|winning|picked|picks|picking|had|has|having)\b[^.!?]*?(?:\b1[\s-]?points?\b|\bone[\s-]point\b)/i;
+
 function crowdOfPeople(sentence: string): boolean {
   if (/\b(?:players|people|player)\b/i.test(sentence)) return true;
   if (/\bvarious teams\b/i.test(sentence)) return true;
@@ -62,17 +66,32 @@ function crowdOfPeople(sentence: string): boolean {
   return (nameList?.length ?? 0) >= 2;
 }
 
+/** A higher result, a miss week, or a lead, margin, or gap is a different fact. */
+const OTHER_RESULT_OR_MARGIN =
+  /\b(?:[2-9]|two|three)[\s-]?points?\b|\b(?:0|zero|no)[\s-]?points?\b|\b(?:lost|miss|missed|misses|missing)\b|\b(?:lead|leads|led|margin|gap|ahead|behind|trail|trails|trailed|fewer|more than)\b|\bby (?:1|one) points?\b/i;
+
+/** A streak, a span of weeks, or a season high or low is a different fact. */
+const SPAN_OR_EXTREME = /\b(?:streak|weeks|highs?|lows?)\b/i;
+
+function namesTwoWeeks(sentence: string): boolean {
+  const weeks = [...sentence.matchAll(/\bweek\s+(\d+)\b/gi)].map((match) => match[1]);
+  return new Set(weeks).size >= 2;
+}
+
 /**
- * Several people scoring 1 point in one week is the ordinary correct pick.
- * A streak, a high or low, a 2-point result, or a span of years is a different fact.
+ * Someone scoring 1 point in one week, whether one person, two, or a crowd, is the ordinary
+ * correct pick. A streak, a high or low, a higher result, a miss, a margin, or a span of
+ * years or weeks is a different fact.
  */
-function ordinaryOnePointCrowd(sentence: string): boolean {
+function ordinaryOnePointWeek(sentence: string): boolean {
   if (!mentionsOrdinaryPoint(sentence)) return false;
-  if (/\b2[\s-]?points?\b/i.test(sentence)) return false;
+  if (!SCORED_ONE_POINT.test(sentence) && !crowdOfPeople(sentence)) return false;
   if (WIDER_THAN_ONE_RESULT.test(sentence)) return false;
-  if (/\b(?:streak|weeks|the high|the low)\b/i.test(sentence)) return false;
+  if (SPAN_OR_EXTREME.test(sentence)) return false;
+  if (OTHER_RESULT_OR_MARGIN.test(sentence)) return false;
+  if (namesTwoWeeks(sentence)) return false;
   if (new Set(citedYears(sentence)).size >= 2) return false;
-  return crowdOfPeople(sentence);
+  return true;
 }
 
 function yearsOnViewThroughDigest(
@@ -100,7 +119,7 @@ function sentenceDropped(
   if (sentence === QUIET_WEEK_SENTENCE) return true;
   if (BANNED_PHRASE.test(sentence)) return true;
   if (loneSingleResultTemplate(sentence)) return true;
-  if (ordinaryOnePointCrowd(sentence)) return true;
+  if (ordinaryOnePointWeek(sentence)) return true;
   const years = citedYears(sentence);
   if (years.includes(digestYear) && !namesEarlierYear(years, yearsOnView, digestYear)) return true;
   if (!namesFourDigitYear(sentence) && YEAR_COMPARISON.test(sentence)) return true;

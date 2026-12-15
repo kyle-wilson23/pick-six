@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { confirmCommentaryLines } from "./checker";
+import {
+  confirmCommentaryLineRecords,
+  confirmCommentaryLines,
+} from "./checker";
 import type { CommentaryLine, CountClaim } from "./line-schema";
 import { QUIET_WEEK_SENTENCE } from "./quiet-week";
 import type { CommentaryWeekViewRow } from "./week-view";
@@ -343,14 +346,15 @@ describe("confirmCommentaryLines", () => {
     const past: CommentaryWeekViewRow = { ...alice, year: 2024 };
     const rows: CommentaryWeekViewRow[] = [
       past,
-      { ...past, personId: "p2" },
-      { ...past, personId: "p3" },
-      { ...past, personId: "p4" },
+      { ...past, personId: "p2", teamAbbreviation: "NE" },
+      { ...past, personId: "p3", teamAbbreviation: "DAL" },
+      { ...past, personId: "p4", teamAbbreviation: "PHI" },
     ];
     const confirmed = confirmCommentaryLines(
       rows.map((row, index) =>
         line({
           personId: row.personId,
+          team: row.teamAbbreviation,
           year: 2024,
           sentence: `Line ${index}.`,
         }),
@@ -807,6 +811,166 @@ describe("confirmCommentaryLines", () => {
         digest,
       ),
     ).toEqual([sentence]);
+  });
+
+  describe("repeats among kept lines", () => {
+    const jack: CommentaryWeekViewRow = {
+      ...alice,
+      personId: "person-jack",
+      userDisplayName: "Jack",
+      year: 2024,
+      week: 3,
+      teamAbbreviation: "WAS",
+    };
+    const jackEarlier: CommentaryWeekViewRow = {
+      ...jack,
+      year: 2022,
+      week: 10,
+    };
+    const jackRows = [jack, jackEarlier];
+    const jackSentences = [
+      "Jack scored a 2-point win on WAS in 2024 week 3, and he also got 2 points on WAS in 2022 week 10.",
+      "In 2022 week 10, Jack got 2 points on WAS, the same as in week 3 of 2024.",
+      "Jack took WAS for 2 points in 2024, week 3, and again in 2022, week 10.",
+    ];
+    function jackLine(
+      sentence: string,
+      row: CommentaryWeekViewRow,
+    ): CommentaryLine {
+      return line({
+        sentence,
+        personId: row.personId,
+        year: row.year,
+        week: row.week,
+        team: row.teamAbbreviation,
+      });
+    }
+
+    it("keeps only the first of three rewordings of one fact in one batch", () => {
+      const lines = [
+        jackLine(jackSentences[0], jack),
+        jackLine(jackSentences[1], jackEarlier),
+        jackLine(jackSentences[2], jack),
+      ];
+      expect(confirmCommentaryLines(lines, jackRows, digest)).toEqual([
+        jackSentences[0],
+      ]);
+    });
+
+    it("does not count a dropped repeat toward the three-line cap", () => {
+      const rows = [
+        jack,
+        jackEarlier,
+        {
+          ...jack,
+          personId: "p-a",
+          teamAbbreviation: "NE",
+          year: 2023,
+          week: 6,
+        },
+        {
+          ...jack,
+          personId: "p-b",
+          teamAbbreviation: "DAL",
+          year: 2021,
+          week: 2,
+        },
+        {
+          ...jack,
+          personId: "p-c",
+          teamAbbreviation: "PHI",
+          year: 2021,
+          week: 9,
+        },
+      ];
+      const lines = [
+        jackLine(jackSentences[0], jack),
+        jackLine(jackSentences[1], jackEarlier),
+        jackLine("Another day for Jack.", rows[2]),
+        jackLine("Third day.", rows[3]),
+        jackLine("Fourth day.", rows[4]),
+      ];
+      expect(confirmCommentaryLines(lines, rows, digest)).toEqual([
+        jackSentences[0],
+        "Another day for Jack.",
+        "Third day.",
+      ]);
+    });
+
+    it("keeps lines about the same person with no shared year-week pair", () => {
+      const lines = [
+        jackLine("Jack scored 2 points on WAS in 2024 week 3.", jack),
+        jackLine(
+          "Jack also scored 2 points on WAS in 2022 week 10.",
+          jackEarlier,
+        ),
+      ];
+      expect(confirmCommentaryLines(lines, jackRows, digest)).toHaveLength(2);
+    });
+
+    it("drops a restatement of a line kept earlier and counts that line toward the cap", () => {
+      const earlier = jackLine(jackSentences[0], jack);
+      const restated = jackLine(jackSentences[1], jackEarlier);
+      expect(
+        confirmCommentaryLineRecords([restated], jackRows, digest, [earlier]),
+      ).toEqual([]);
+
+      const rows = [
+        jack,
+        jackEarlier,
+        {
+          ...jack,
+          personId: "p-a",
+          teamAbbreviation: "NE",
+          year: 2023,
+          week: 6,
+        },
+        {
+          ...jack,
+          personId: "p-b",
+          teamAbbreviation: "DAL",
+          year: 2021,
+          week: 2,
+        },
+        {
+          ...jack,
+          personId: "p-c",
+          teamAbbreviation: "PHI",
+          year: 2021,
+          week: 9,
+        },
+      ];
+      const distinct = [
+        jackLine("Extra day.", jackEarlier),
+        jackLine("Second day.", rows[2]),
+        jackLine("Third day.", rows[3]),
+        jackLine("Fourth day.", rows[4]),
+      ];
+      const kept = confirmCommentaryLineRecords(distinct, rows, digest, [
+        earlier,
+      ]);
+      expect(kept.map((record) => record.sentence)).toEqual([
+        "Second day.",
+        "Third day.",
+      ]);
+      expect(kept[0].line).toBe(distinct[1]);
+    });
+
+    it("rewrites the team phrase in a kept sentence and returns the line it came from", () => {
+      const original = jackLine(
+        "Jack scored 2 points playing for WAS in 2024 and 2022.",
+        jack,
+      );
+      const [record] = confirmCommentaryLineRecords(
+        [original],
+        jackRows,
+        digest,
+      );
+      expect(record.sentence).toBe(
+        "Jack scored 2 points with WAS in 2024 and 2022.",
+      );
+      expect(record.line).toBe(original);
+    });
   });
 
   it("drops league history even when the sentence names a year", () => {

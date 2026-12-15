@@ -1,6 +1,7 @@
 import { confirmCountClaim, yearsOnViewThroughDigest } from "./count-claim";
 import type { CommentaryLine } from "./line-schema";
 import { QUIET_WEEK_SENTENCE } from "./quiet-week";
+import { repeatsFact } from "./repeat-fact";
 import type { CommentaryWeekViewRow } from "./week-view";
 
 const MAX_CONFIRMED = 3;
@@ -144,15 +145,38 @@ export function confirmCommentaryLines(
   rows: CommentaryWeekViewRow[],
   digest: { year: number; week: number },
 ): string[] {
+  return confirmCommentaryLineRecords(lines, rows, digest).map(
+    (record) => record.sentence,
+  );
+}
+
+export type ConfirmedCommentaryLine = {
+  sentence: string;
+  line: CommentaryLine;
+};
+
+/**
+ * Same checks as `confirmCommentaryLines`, returning each kept sentence with the line it
+ * came from. A line that restates a fact of a line in `alreadyKept` or of an earlier kept
+ * line in this batch is dropped (see `repeatsFact`); the earlier line wins. The cap counts
+ * `alreadyKept`, and a dropped line does not count toward it.
+ */
+export function confirmCommentaryLineRecords(
+  lines: CommentaryLine[],
+  rows: CommentaryWeekViewRow[],
+  digest: { year: number; week: number },
+  alreadyKept: readonly CommentaryLine[] = [],
+): ConfirmedCommentaryLine[] {
   const byCell = new Map<string, CommentaryWeekViewRow>();
   for (const row of rows) {
     const key = cellKey(row.personId, row.year, row.week);
     if (!byCell.has(key)) byCell.set(key, row);
   }
   const yearsOnView = yearsOnViewThroughDigest(rows, digest);
-  const confirmed: string[] = [];
+  const confirmed: ConfirmedCommentaryLine[] = [];
+  const keptLines: CommentaryLine[] = [...alreadyKept];
   for (const line of lines) {
-    if (confirmed.length >= MAX_CONFIRMED) break;
+    if (keptLines.length >= MAX_CONFIRMED) break;
     if (line.year === digest.year) {
       if (line.week > digest.week) continue;
       const years = citedYears(line.sentence);
@@ -170,7 +194,9 @@ export function confirmCommentaryLines(
     if (rewritten !== line.sentence && sentenceDropped(rewritten, yearsOnView, digest.year)) {
       continue;
     }
-    confirmed.push(rewritten);
+    if (keptLines.some((kept) => repeatsFact(kept, line))) continue;
+    confirmed.push({ sentence: rewritten, line });
+    keptLines.push(line);
   }
   return confirmed;
 }

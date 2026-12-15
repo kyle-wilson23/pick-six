@@ -562,6 +562,70 @@ describe("runCommentary", () => {
     expect(droppedBlock).not.toContain(sentence);
   });
 
+  it("drops a reworded repeat in one call and across passes, then keeps up to three distinct lines", async () => {
+    const jack: CommentaryWeekViewRow = {
+      personId: "person-jack",
+      userDisplayName: "Jack",
+      year: PAST_YEAR,
+      week: 3,
+      outcome: "WIN",
+      points: 2,
+      teamAbbreviation: "WAS",
+    };
+    const jackEarlier: CommentaryWeekViewRow = {
+      ...jack,
+      year: 2022,
+      week: 10,
+    };
+    mocks.loadCommentaryWeekView.mockResolvedValue([
+      jack,
+      jackEarlier,
+      ...view,
+    ]);
+    const first =
+      "Jack scored a 2-point win on WAS in 2024 week 3, and he also got 2 points on WAS in 2022 week 10.";
+    const reworded =
+      "In 2022 week 10, Jack got 2 points on WAS, the same as in week 3 of 2024.";
+    const restated =
+      "Jack took WAS for 2 points in 2024, week 3, and again in 2022, week 10.";
+    const alice = "Alice took Buffalo for two.";
+    const bob = "Bob lost with the Jets.";
+    mocks.generateText
+      .mockResolvedValueOnce(
+        modelResult([line(jack, first), line(jackEarlier, reworded)], 1_000),
+      )
+      .mockResolvedValueOnce(
+        modelResult([line(jack, restated), line(view[0], alice)], 1_000),
+      )
+      .mockResolvedValueOnce(modelResult([line(view[1], bob)], 1_000_000));
+
+    const result = await runCommentary({
+      leagueId: LEAGUE_ID,
+      nflSeasonYear: YEAR,
+      weekNumber: WEEK,
+    });
+
+    expect(mocks.generateText).toHaveBeenCalledTimes(3);
+    const prompts = mocks.generateText.mock.calls.map(
+      (call) => call[0].prompt as string,
+    );
+    expect(prompts[0]).toContain("Each line is a different fact.");
+    expect(prompts[0].indexOf("Each line is a different fact.")).toBeLessThan(
+      prompts[0].indexOf("Already said for this league:"),
+    );
+    expect(prompts[1]).toContain("Kept this run:\n- " + first);
+    expect(prompts[1]).toContain("Dropped this run:\n- " + reworded);
+    const thirdDropped = prompts[2].slice(
+      prompts[2].indexOf("Dropped this run:"),
+      prompts[2].indexOf("Rows:"),
+    );
+    expect(thirdDropped).toContain(reworded);
+    expect(thirdDropped).toContain(restated);
+    expect(thirdDropped).not.toContain(alice);
+    expect(result.sentences).toEqual([first, alice, bob]);
+    expect(row?.sentences).toEqual([first, alice, bob]);
+  });
+
   it("calls again when the first list matches nothing and spend is under $1", async () => {
     const sentences = [
       "Alice took Buffalo for two.",

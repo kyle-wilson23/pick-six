@@ -5,7 +5,7 @@ import { CommentaryRunStatus, Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/db";
 
-import { confirmCommentaryLines, rewriteTeamPlayPhrase } from "./checker";
+import { confirmCommentaryLineRecords, rewriteTeamPlayPhrase } from "./checker";
 import { readCommentaryConfig, type CommentaryConfig } from "./commentary-config";
 import { digestCommentarySentences } from "./digest-sentences";
 import { ensureLeaguePersons } from "./ensure-league-persons";
@@ -104,6 +104,7 @@ function commentaryPrompt(args: {
     'Write "1 point" or "2 points."',
     "1 point is the ordinary correct pick. A line whose news is that one or more people scored 1 point in one week is not a fact, whether the teams match or vary, and it does not fill the second line. Do not call that week notable. A streak, a season high or low, several people scoring 2 on the same team, the same person and week across years, and a week of misses still count.",
     "The three kept sentences use different shapes. Do not write three sentences that share a shape.",
+    "Each line is a different fact. A line that restates a kept line's fact in other words is dropped. That is a line about the same person that names a year and week a kept line names, or a line with the same team and score that names a year and week a kept line names.",
     "A worthwhile line is one of: a year-to-date span of more than one year that ends in the digest year through the digest week; a streak with its weeks; a season point total that is the high or the low in the loaded years; several people scoring 2 on the same team in one week; the same person, team, and week across named years; who has the most 2-point weeks; a year with no 2-point week, beside the other years' counts; a bad season of real picks; a repeated team-and-week with mixed results. A week with no team can be included when its count is stated.",
     "Whether a line is the only or the highest is your reading of the rows.",
     "These samples are voice only. The names in them are not rows. Sample order is not the line order.",
@@ -224,6 +225,7 @@ async function executeCommentaryPass(args: {
 }): Promise<CommentaryPassOutcome> {
   const digest = { year: args.nflSeasonYear, week: args.weekNumber };
   const confirmed: string[] = [];
+  const confirmedLines: CommentaryLine[] = [];
   const dropped: string[] = [];
   let alreadySaid: string[] | null = null;
   let spend = new Prisma.Decimal(0);
@@ -275,7 +277,13 @@ async function executeCommentaryPass(args: {
 
     try {
       const freshRows = await loadCommentaryWeekView(args);
-      const kept = confirmCommentaryLines(lines, freshRows, digest);
+      const keptRecords = confirmCommentaryLineRecords(
+        lines,
+        freshRows,
+        digest,
+        confirmedLines,
+      );
+      const kept = keptRecords.map((record) => record.sentence);
       const keptSentences = new Set(kept);
       for (const sentence of kept) {
         const dropAt = dropped.indexOf(sentence);
@@ -288,13 +296,14 @@ async function executeCommentaryPass(args: {
         if (line.sentence === QUIET_WEEK_SENTENCE || line.sentence.trim() === "") continue;
         if (!dropped.includes(line.sentence)) dropped.push(line.sentence);
       }
-      for (const sentence of kept) {
+      for (const { sentence, line } of keptRecords) {
         if (confirmed.length >= CONFIRMED_LINE_CAP) break;
         if (confirmed.includes(sentence)) continue;
         if (alreadySaid?.some((said) => said === sentence || rewriteTeamPlayPhrase(said) === sentence)) {
           continue;
         }
         confirmed.push(sentence);
+        confirmedLines.push(line);
       }
       if (args.persistDuringPass) {
         await prisma.commentaryRun.update({

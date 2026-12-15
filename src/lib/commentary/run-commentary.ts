@@ -70,6 +70,16 @@ function namedSentences(heading: string, sentences: readonly string[]): string {
   return [heading, ...lines.map((sentence) => `- ${sentence}`)].join("\n");
 }
 
+function countClaimRules(digestYear: number, digestWeek: number): string {
+  const prior = digestYear - 1;
+  return [
+    "Each line also has a count field. Set count to null unless the sentence states a count. When it does, attach a claim to the line: personId, outcome, points, team, weekFrom, weekTo, and years, a list of year and count pairs. A null personId, outcome, points, team, weekFrom, or weekTo does not restrict.",
+    "Share one filter across every year in a claim, so years compare like for like. A count is the number of rows in that year that match the filter. Every year in the claim must be in these rows and appear once. Name every claimed year in the sentence. Write every claimed count in the sentence as digits or a number word through twenty. Write a count of 0 as \"no\" or \"none.\"",
+    `A claim that names ${digestYear} needs weekTo set, no later than ${digestWeek}, and counts ${digestYear} only through weekTo. The line still copies one cell. The app recounts the claim from these rows and drops the line when any count differs.`,
+    `Claim sample, voice only: "Through week ${digestWeek}, ${digestYear} has six 2-point wins. ${prior} had three in the same weeks." with count outcome WIN, points 2, personId null, team null, weekFrom 1, weekTo ${digestWeek}, years ${digestYear}:6 and ${prior}:3.`,
+  ].join(" ");
+}
+
 function commentaryPrompt(args: {
   rows: CommentaryWeekViewRow[];
   digestYear: number;
@@ -84,6 +94,7 @@ function commentaryPrompt(args: {
   return [
     "Each line needs the sentence plus personId, year, week, outcome, points, and team. Copy those cells from these rows. Copy teamAbbreviation into team.",
     "Use only these rows.",
+    countClaimRules(args.digestYear, args.digestWeek),
     `The current season is ${args.digestYear}. The digest week is ${args.digestWeek}.`,
     `First, write this before any other line when these rows include ${args.digestYear}: a year-to-date line is a span of more than one year that ends in ${args.digestYear} through week ${args.digestWeek} and names an earlier year in these rows. Do not stop that span at an earlier year.`,
     `Second, write this next when an earlier year in these rows has week ${args.digestWeek}: a record or other interesting fact about that week in one or more earlier years. One past season is enough.`,

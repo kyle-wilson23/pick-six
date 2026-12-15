@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { confirmCommentaryLines } from "./checker";
-import type { CommentaryLine } from "./line-schema";
+import type { CommentaryLine, CountClaim } from "./line-schema";
 import { QUIET_WEEK_SENTENCE } from "./quiet-week";
 import type { CommentaryWeekViewRow } from "./week-view";
 
@@ -26,6 +26,7 @@ function line(overrides: Partial<CommentaryLine> = {}): CommentaryLine {
     outcome: "WIN",
     points: 2,
     team: "BUF",
+    count: null,
     ...overrides,
   };
 }
@@ -857,5 +858,223 @@ describe("confirmCommentaryLines", () => {
         digest,
       ),
     ).toEqual([kept]);
+  });
+});
+
+describe("confirmCommentaryLines count claims", () => {
+  const rowFor = (
+    personId: string,
+    year: number,
+    week: number,
+    overrides: Partial<CommentaryWeekViewRow> = {},
+  ): CommentaryWeekViewRow => ({
+    ...alice,
+    personId,
+    userDisplayName: personId,
+    year,
+    week,
+    ...overrides,
+  });
+
+  const paceRows: CommentaryWeekViewRow[] = [
+    ...[1, 2, 3, 4].map((week) => rowFor(alice.personId, 2026, week)),
+    rowFor("person-bob", 2026, 1),
+    rowFor("person-bob", 2026, 3),
+    rowFor("person-bob", 2026, 5),
+    rowFor("person-bob", 2025, 1),
+    rowFor("person-bob", 2025, 2),
+    rowFor("person-bob", 2025, 4),
+    rowFor("person-bob", 2025, 5),
+  ];
+
+  const paceSentence =
+    "Through week 4, 2026 has six 2-point wins. 2025 had three in the same weeks.";
+
+  function paceClaim(overrides: Partial<CountClaim> = {}): CountClaim {
+    return {
+      personId: null,
+      outcome: "WIN",
+      points: 2,
+      team: null,
+      weekFrom: 1,
+      weekTo: 4,
+      years: [
+        { year: 2026, count: 6 },
+        { year: 2025, count: 3 },
+      ],
+      ...overrides,
+    };
+  }
+
+  it("stores a matching year-pace line unchanged", () => {
+    expect(
+      confirmCommentaryLines(
+        [line({ sentence: paceSentence, count: paceClaim() })],
+        paceRows,
+        digest,
+      ),
+    ).toEqual([paceSentence]);
+  });
+
+  it("drops a line whose claimed count does not recount, and does not rewrite it", () => {
+    const sentence =
+      "Through week 4, 2026 has six 2-point wins. 2025 had four in the same weeks.";
+    expect(
+      confirmCommentaryLines(
+        [
+          line({
+            sentence,
+            count: paceClaim({
+              years: [
+                { year: 2026, count: 6 },
+                { year: 2025, count: 4 },
+              ],
+            }),
+          }),
+        ],
+        paceRows,
+        digest,
+      ),
+    ).toEqual([]);
+  });
+
+  it("drops a digest-year claim with an open or late range", () => {
+    for (const weekTo of [null, 5]) {
+      expect(
+        confirmCommentaryLines(
+          [line({ sentence: paceSentence, count: paceClaim({ weekTo }) })],
+          paceRows,
+          digest,
+        ),
+      ).toEqual([]);
+    }
+  });
+
+  it("drops a line whose sentence states a different count than the claim", () => {
+    const sentence =
+      "Through week 4, 2026 has seven 2-point wins. 2025 had three in the same weeks.";
+    expect(
+      confirmCommentaryLines([line({ sentence, count: paceClaim() })], paceRows, digest),
+    ).toEqual([]);
+  });
+
+  it("drops a line whose claimed year is missing from the sentence or the rows", () => {
+    // Cites bob's 2025 week 4 cell and names only loaded years, so the cell match and the
+    // sentence drops pass. The claim check is the only thing that can drop these lines.
+    const cite = { personId: "person-bob", year: 2025, week: 4 };
+    const control = "Through week 4, 2026 has six 2-point wins. 2025 had three in the same weeks.";
+    expect(
+      confirmCommentaryLines(
+        [line({ ...cite, sentence: control, count: paceClaim() })],
+        paceRows,
+        digest,
+      ),
+    ).toEqual([control]);
+
+    const noMentionOf2026 = "Through week 4, 2025 had three 2-point wins.";
+    expect(
+      confirmCommentaryLines(
+        [line({ ...cite, sentence: noMentionOf2026, count: paceClaim() })],
+        paceRows,
+        digest,
+      ),
+    ).toEqual([]);
+
+    // 2024 is in no row and the sentence cannot name it without the unread-year drop, so
+    // the claim fails on the view and sentence guards together.
+    expect(
+      confirmCommentaryLines(
+        [
+          line({
+            ...cite,
+            sentence: noMentionOf2026,
+            count: paceClaim({
+              years: [
+                { year: 2025, count: 3 },
+                { year: 2024, count: 0 },
+              ],
+            }),
+          }),
+        ],
+        paceRows,
+        digest,
+      ),
+    ).toEqual([]);
+  });
+
+  it("stores a zero count for a loaded year said as none", () => {
+    const bufRows = [
+      ...paceRows.filter((row) => row.year === 2026),
+      rowFor("person-bob", 2025, 1, { teamAbbreviation: "NE" }),
+    ];
+    const bufSentence = "Through week 4, 2026 has six 2-point wins on BUF. 2025 had none.";
+    expect(
+      confirmCommentaryLines(
+        [
+          line({
+            sentence: bufSentence,
+            count: paceClaim({
+              team: "BUF",
+              years: [
+                { year: 2026, count: 6 },
+                { year: 2025, count: 0 },
+              ],
+            }),
+          }),
+        ],
+        bufRows,
+        digest,
+      ),
+    ).toEqual([bufSentence]);
+  });
+
+  it("drops empty and duplicate years", () => {
+    expect(
+      confirmCommentaryLines(
+        [line({ sentence: paceSentence, count: paceClaim({ years: [] }) })],
+        paceRows,
+        digest,
+      ),
+    ).toEqual([]);
+    expect(
+      confirmCommentaryLines(
+        [
+          line({
+            sentence: paceSentence,
+            count: paceClaim({
+              years: [
+                { year: 2026, count: 6 },
+                { year: 2026, count: 6 },
+              ],
+            }),
+          }),
+        ],
+        paceRows,
+        digest,
+      ),
+    ).toEqual([]);
+  });
+
+  it("still requires the cited cell to match for a claim line", () => {
+    expect(
+      confirmCommentaryLines(
+        [line({ sentence: paceSentence, points: 1, count: paceClaim() })],
+        paceRows,
+        digest,
+      ),
+    ).toEqual([]);
+  });
+
+  it("keeps today's result for count null, and treats an absent count the same", () => {
+    const sentence = "Across 2024 and 2026, Kyle Wilson scored 2 points in week 4 on BUF.";
+    const prior: CommentaryWeekViewRow = { ...alice, year: 2024 };
+    const withoutCount = { ...line({ sentence, year: 2024 }) } as Partial<CommentaryLine>;
+    delete withoutCount.count;
+    expect(
+      confirmCommentaryLines([line({ sentence, year: 2024, count: null })], [alice, prior], digest),
+    ).toEqual([sentence]);
+    expect(
+      confirmCommentaryLines([withoutCount as CommentaryLine], [alice, prior], digest),
+    ).toEqual([sentence]);
   });
 });

@@ -111,6 +111,7 @@ function line(person: CommentaryWeekViewRow, sentence: string): CommentaryLine {
     outcome: person.outcome,
     points: person.points,
     team: person.teamAbbreviation,
+    count: null,
   };
 }
 
@@ -234,6 +235,15 @@ describe("runCommentary", () => {
     expect(prompt).not.toContain('"year":2026');
     expect(prompt).toContain("Copy those cells");
     expect(prompt).toContain("Use only these rows.");
+    expect(prompt).toContain("Set count to null unless the sentence states a count.");
+    expect(prompt).toContain("attach a claim to the line");
+    expect(prompt).toContain("Share one filter across every year in a claim");
+    expect(prompt).toContain(
+      "A claim that names 2026 needs weekTo set, no later than 4, and counts 2026 only through weekTo.",
+    );
+    expect(prompt).toContain(
+      "Through week 4, 2026 has six 2-point wins. 2025 had three in the same weeks.",
+    );
     expect(prompt).toContain("The current season is 2026.");
     expect(prompt).toContain("The digest week is 4.");
     expect(prompt).toContain(

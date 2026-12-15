@@ -860,3 +860,7 @@ Pre-existing matchup-card issues. Removing the repeated spread footer did not in
 - source_spec: `/agent/repos/pick-six/_bmad-output/implementation-artifacts/spec-deeper-historical-weekly-facts.md`
   summary: The already-said query's league filter and season-then-week order are asserted on a Prisma mock, not on sentences the prompt received from a database.
   evidence: `run-commentary.test.ts` expects `findMany` arguments and the mock returns a fixed array either way. This suite mocks `@/lib/db` and never executes the query, so closing it needs a database test this change does not otherwise introduce.
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-quantified-commentary-lines.md`
+  summary: A commentary line with `count: null` can state a number the app never recounts, and a claim's filter is not compared with the prose it sits beside.
+  evidence: `confirmCommentaryLines` runs the claim check only when `count` is set, and `confirmCountClaim` checks that the sentence carries each claimed year and count in order, not what the prose says about a person or team. Closing it needs a prose parser or a rule on unclaimed numbers, which the spec rules out for now (the spec keeps `count: null` as today's check). Settle it by reading real Tuesday digests for a few weeks and counting lines whose numbers were unverified.

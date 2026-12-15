@@ -1,3 +1,4 @@
+import { confirmCountClaim, yearsOnViewThroughDigest } from "./count-claim";
 import type { CommentaryLine } from "./line-schema";
 import { QUIET_WEEK_SENTENCE } from "./quiet-week";
 import type { CommentaryWeekViewRow } from "./week-view";
@@ -94,18 +95,6 @@ function ordinaryOnePointWeek(sentence: string): boolean {
   return true;
 }
 
-function yearsOnViewThroughDigest(
-  rows: CommentaryWeekViewRow[],
-  digest: { year: number; week: number },
-): Set<number> {
-  const years = new Set<number>();
-  for (const row of rows) {
-    if (row.year === digest.year && row.week > digest.week) continue;
-    years.add(row.year);
-  }
-  return years;
-}
-
 function namesEarlierYear(years: number[], yearsOnView: ReadonlySet<number>, digestYear: number): boolean {
   return years.some((year) => year < digestYear && yearsOnView.has(year));
 }
@@ -147,7 +136,8 @@ function cellKey(personId: string, year: number, week: number): string {
  * A sentence that names the digest year is kept only when it also names an earlier year
  * on the view through that week. A one-week restatement is judged on the original
  * wording. A kept sentence then replaces playing for, played for, and plays for
- * with "with". Does not pad the list.
+ * with "with". A line with a count claim is also dropped unless the app's recount over
+ * `rows` equals every claimed count. Does not pad the list.
  */
 export function confirmCommentaryLines(
   lines: CommentaryLine[],
@@ -173,6 +163,9 @@ export function confirmCommentaryLines(
     const row = byCell.get(cellKey(line.personId, line.year, line.week));
     if (row == null || !cellsMatch(line, row)) continue;
     if (sentenceDropped(line.sentence, yearsOnView, digest.year)) continue;
+    if (line.count != null && !confirmCountClaim(line.count, line.sentence, rows, digest)) {
+      continue;
+    }
     const rewritten = rewriteTeamPlayPhrase(line.sentence);
     if (rewritten !== line.sentence && sentenceDropped(rewritten, yearsOnView, digest.year)) {
       continue;

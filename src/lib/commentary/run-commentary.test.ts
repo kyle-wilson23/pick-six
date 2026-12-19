@@ -26,6 +26,7 @@ const mocks = vi.hoisted(() => ({
   create: vi.fn(),
   update: vi.fn(),
   leagueFindUnique: vi.fn(),
+  logEvent: vi.fn(),
 }));
 
 vi.mock("ai", async () => {
@@ -56,6 +57,10 @@ vi.mock("@/lib/db", () => ({
       findUnique: (...args: unknown[]) => mocks.leagueFindUnique(...args),
     },
   },
+}));
+
+vi.mock("@/lib/logging/log-event", () => ({
+  logEvent: (...args: unknown[]) => mocks.logEvent(...args),
 }));
 
 import { replaceCompletedCommentary, runCommentary } from "./run-commentary";
@@ -684,11 +689,29 @@ describe("runCommentary", () => {
     });
 
     expect(mocks.generateText).toHaveBeenCalledTimes(2);
+    expect(mocks.logEvent).toHaveBeenCalledTimes(2);
     expect(result.sentences).toEqual([]);
     expect(row?.status).toBe(CommentaryRunStatus.STOPPED);
     expect(row?.stopReason).toBe("gateway down");
     expect(row?.sentences).toEqual([sentence]);
     expect(row?.sentences).not.toContain(QUIET_WEEK_SENTENCE);
+  });
+
+  it("stores carried spend plus this pass when a carried run stops", async () => {
+    const sentence = "Alice took Buffalo for two.";
+    mocks.generateText
+      .mockResolvedValueOnce(modelResult([line(view[0], sentence)], 1_000))
+      .mockRejectedValueOnce(new Error("gateway down"));
+
+    await runCommentary({
+      leagueId: LEAGUE_ID,
+      nflSeasonYear: YEAR,
+      weekNumber: WEEK,
+      carriedSpendUsd: new Prisma.Decimal("0.2"),
+    });
+
+    expect(row?.status).toBe(CommentaryRunStatus.STOPPED);
+    expect(row?.spendUsd.equals("0.201")).toBe(true);
   });
 
   it.each([
@@ -710,6 +733,21 @@ describe("runCommentary", () => {
     expect(row?.status).toBe(CommentaryRunStatus.STOPPED);
     expect(row?.stopReason).toBe(stopReason);
     expect(row?.spendUsd.equals(0)).toBe(true);
+  });
+
+  it("stores carried spend when config is missing", async () => {
+    vi.stubEnv("COMMENTARY_MODEL_ID", "");
+
+    await runCommentary({
+      leagueId: LEAGUE_ID,
+      nflSeasonYear: YEAR,
+      weekNumber: WEEK,
+      carriedSpendUsd: new Prisma.Decimal("0.2"),
+    });
+
+    expect(mocks.generateText).not.toHaveBeenCalled();
+    expect(row?.status).toBe(CommentaryRunStatus.STOPPED);
+    expect(row?.spendUsd.equals("0.2")).toBe(true);
   });
 
   it("does not call when a run already exists, and an unfinished run becomes a stop", async () => {
@@ -789,7 +827,7 @@ describe("runCommentary", () => {
     expect(mocks.leagueFindUnique).toHaveBeenCalled();
     expect(result.sentences).toEqual([QUIET_WEEK_SENTENCE]);
     expect(row?.status).toBe(CommentaryRunStatus.COMPLETED);
-    expect(row?.stopReason).toBeNull();
+    expect(row?.stopReason).toBe("quiet: ceiling reached after 0 passes, $0");
     expect(row?.sentences).toEqual([QUIET_WEEK_SENTENCE]);
     expect(row?.spendUsd.equals(0)).toBe(true);
   });
@@ -980,14 +1018,14 @@ describe("runCommentary", () => {
         sentences,
       },
     });
-    expect(result).toEqual({ stored: true, sentences });
+    expect(result).toEqual({ stored: true, sentences, stopReason: null });
     expect(row?.status).toBe(CommentaryRunStatus.COMPLETED);
     expect(row?.stopReason).toBeNull();
     expect(row?.sentences).toEqual(sentences);
-    expect(row?.spendUsd.equals("0.002")).toBe(true);
+    expect(row?.spendUsd.equals("0.202")).toBe(true);
   });
 
-  it("replaces a completed row with the quiet sentence when the pass confirms nothing", async () => {
+  it("keeps completed sentences when a replace pass confirms nothing", async () => {
     row = heldRun(["Already on this week."]);
     mocks.generateText.mockResolvedValueOnce(
       modelResult([{ ...line(view[0], "The model wrote this."), points: 9 }], 1_000_000),
@@ -1001,14 +1039,18 @@ describe("runCommentary", () => {
     });
 
     expect(mocks.update).toHaveBeenCalledOnce();
-    expect(result).toEqual({ stored: true, sentences: [QUIET_WEEK_SENTENCE] });
-    expect(row?.sentences).toEqual([QUIET_WEEK_SENTENCE]);
+    expect(result).toEqual({
+      stored: true,
+      sentences: ["Already on this week."],
+      stopReason: null,
+    });
+    expect(row?.sentences).toEqual(["Already on this week."]);
     expect(row?.status).toBe(CommentaryRunStatus.COMPLETED);
     expect(row?.stopReason).toBeNull();
-    expect(row?.spendUsd.equals("1")).toBe(true);
+    expect(row?.spendUsd.equals("1.2")).toBe(true);
   });
 
-  it("replaces a completed row with the quiet sentence when the ceiling is 0", async () => {
+  it("keeps completed sentences when a replace ceiling is 0", async () => {
     ceilingUsd = new Prisma.Decimal(0);
     row = heldRun(["Already on this week."]);
 
@@ -1021,14 +1063,18 @@ describe("runCommentary", () => {
 
     expect(mocks.generateText).not.toHaveBeenCalled();
     expect(mocks.update).toHaveBeenCalledOnce();
-    expect(result).toEqual({ stored: true, sentences: [QUIET_WEEK_SENTENCE] });
-    expect(row?.sentences).toEqual([QUIET_WEEK_SENTENCE]);
+    expect(result).toEqual({
+      stored: true,
+      sentences: ["Already on this week."],
+      stopReason: null,
+    });
+    expect(row?.sentences).toEqual(["Already on this week."]);
     expect(row?.status).toBe(CommentaryRunStatus.COMPLETED);
     expect(row?.stopReason).toBeNull();
-    expect(row?.spendUsd.equals(0)).toBe(true);
+    expect(row?.spendUsd.equals("0.2")).toBe(true);
   });
 
-  it("does not write a completed row when the replacement pass stops", async () => {
+  it("adds pass spend and leaves a completed row when the replacement pass stops", async () => {
     row = heldRun(["Already on this week."]);
     mocks.generateText
       .mockResolvedValueOnce(modelResult([line(view[0], "Alice took Buffalo for two.")], 1_000))
@@ -1042,13 +1088,13 @@ describe("runCommentary", () => {
     });
 
     expect(mocks.generateText).toHaveBeenCalledTimes(2);
-    expect(mocks.update).not.toHaveBeenCalled();
+    expect(mocks.update).toHaveBeenCalledOnce();
     expect(mocks.create).not.toHaveBeenCalled();
     expect(result).toEqual({ stored: false, stopReason: "gateway down" });
     expect(row?.status).toBe(CommentaryRunStatus.COMPLETED);
     expect(row?.stopReason).toBeNull();
     expect(row?.sentences).toEqual(["Already on this week."]);
-    expect(row?.spendUsd.equals("0.2")).toBe(true);
+    expect(row?.spendUsd.equals("0.201")).toBe(true);
   });
 
   it("does not write a completed row when the league is missing", async () => {
@@ -1089,6 +1135,26 @@ describe("runCommentary", () => {
     expect(row?.sentences).toEqual(["Already on this week."]);
     expect(row?.spendUsd.equals("0.2")).toBe(true);
   });
+
+  it("still calls the model on replace when prior spend already meets the ceiling", async () => {
+    const sentence = "Alice took Buffalo for two.";
+    row = {
+      ...heldRun(["Already on this week."]),
+      spendUsd: new Prisma.Decimal(1),
+    };
+    mocks.generateText.mockResolvedValueOnce(modelResult([line(view[0], sentence)], 1_000_000));
+
+    const result = await replaceCompletedCommentary({
+      leagueId: LEAGUE_ID,
+      nflSeasonYear: YEAR,
+      weekNumber: WEEK,
+      runId: "run-kept",
+    });
+
+    expect(mocks.generateText).toHaveBeenCalledOnce();
+    expect(result).toEqual({ stored: true, sentences: [sentence], stopReason: null });
+    expect(row?.spendUsd.equals("2")).toBe(true);
+  });
 });
 
 function heldRun(sentences: string[]): StoredRun {
@@ -1103,3 +1169,204 @@ function heldRun(sentences: string[]): StoredRun {
     sentences,
   };
 }
+
+describe("commentary pass stop and spend", () => {
+  let row: StoredRun | null;
+  let ceilingUsd: Prisma.Decimal;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    ceilingUsd = new Prisma.Decimal(1);
+    mocks.leagueFindUnique.mockImplementation(async () => ({
+      commentaryWeeklyCeilingUsd: ceilingUsd,
+    }));
+    vi.stubEnv("COMMENTARY_MODEL_ID", CALLABLE_ENV.COMMENTARY_MODEL_ID);
+    vi.stubEnv("AI_GATEWAY_API_KEY", CALLABLE_ENV.AI_GATEWAY_API_KEY);
+    vi.stubEnv("COMMENTARY_INPUT_USD_PER_MILLION", CALLABLE_ENV.COMMENTARY_INPUT_USD_PER_MILLION);
+    vi.stubEnv("COMMENTARY_OUTPUT_USD_PER_MILLION", CALLABLE_ENV.COMMENTARY_OUTPUT_USD_PER_MILLION);
+    row = null;
+    mocks.ensureLeaguePersons.mockResolvedValue(0);
+    mocks.findMany.mockResolvedValue([]);
+    mocks.loadCommentaryWeekView.mockResolvedValue(view);
+    mocks.findUnique.mockImplementation(async () => row);
+    mocks.create.mockImplementation(async ({ data }: { data: Omit<StoredRun, "id"> }) => {
+      row = {
+        id: "run-1",
+        leagueId: data.leagueId,
+        nflSeasonYear: data.nflSeasonYear,
+        weekNumber: data.weekNumber,
+        status: data.status,
+        stopReason: data.stopReason ?? null,
+        spendUsd: data.spendUsd ?? new Prisma.Decimal(0),
+        sentences: data.sentences ?? [],
+      };
+      return row;
+    });
+    mocks.update.mockImplementation(async ({ data }: { data: Partial<StoredRun> }) => {
+      row = { ...row!, ...data };
+      return row;
+    });
+  });
+
+  it("stores the empty-list quiet reason after three empty lists", async () => {
+    mocks.generateText.mockResolvedValue(modelResult([], 1_000));
+
+    const result = await runCommentary({
+      leagueId: LEAGUE_ID,
+      nflSeasonYear: YEAR,
+      weekNumber: WEEK,
+    });
+
+    expect(mocks.generateText).toHaveBeenCalledTimes(3);
+    expect(result.sentences).toEqual([QUIET_WEEK_SENTENCE]);
+    expect(row?.status).toBe(CommentaryRunStatus.COMPLETED);
+    expect(row?.stopReason).toBe("quiet: model proposed nothing");
+    expect(row?.sentences).toEqual([QUIET_WEEK_SENTENCE]);
+  });
+
+  it("stores the no-progress quiet reason after three rejected lists", async () => {
+    mocks.generateText.mockResolvedValue(
+      modelResult([{ ...line(view[0], "Not this week."), points: 9 }], 1_000),
+    );
+
+    const result = await runCommentary({
+      leagueId: LEAGUE_ID,
+      nflSeasonYear: YEAR,
+      weekNumber: WEEK,
+    });
+
+    expect(mocks.generateText).toHaveBeenCalledTimes(3);
+    expect(result.sentences).toEqual([QUIET_WEEK_SENTENCE]);
+    expect(row?.status).toBe(CommentaryRunStatus.COMPLETED);
+    expect(row?.stopReason).toBe("quiet: no line passed the checker after 3 passes, $0.003");
+  });
+
+  it("stores the ceiling quiet reason when spend reaches the ceiling with zero lines", async () => {
+    mocks.generateText.mockResolvedValueOnce(
+      modelResult([{ ...line(view[0], "Not this week."), points: 9 }], 1_000_000),
+    );
+
+    const result = await runCommentary({
+      leagueId: LEAGUE_ID,
+      nflSeasonYear: YEAR,
+      weekNumber: WEEK,
+    });
+
+    expect(mocks.generateText).toHaveBeenCalledOnce();
+    expect(result.sentences).toEqual([QUIET_WEEK_SENTENCE]);
+    expect(row?.status).toBe(CommentaryRunStatus.COMPLETED);
+    expect(row?.stopReason).toBe("quiet: ceiling reached after 1 passes, $1");
+  });
+
+  it("uses the no-progress reason when the third empty call also reaches the ceiling", async () => {
+    ceilingUsd = new Prisma.Decimal("0.003");
+    mocks.generateText.mockResolvedValue(modelResult([], 1_000));
+
+    await runCommentary({
+      leagueId: LEAGUE_ID,
+      nflSeasonYear: YEAR,
+      weekNumber: WEEK,
+    });
+
+    expect(mocks.generateText).toHaveBeenCalledTimes(3);
+    expect(row?.stopReason).toBe("quiet: model proposed nothing");
+    expect(row?.status).toBe(CommentaryRunStatus.COMPLETED);
+  });
+
+  it("keeps a confirmed line and a null stop reason after progress then three stalls", async () => {
+    const sentence = "Alice took Buffalo for two.";
+    mocks.generateText
+      .mockResolvedValueOnce(modelResult([line(view[0], sentence)], 1_000))
+      .mockResolvedValue(modelResult([{ ...line(view[0], "Not this week."), points: 9 }], 1_000));
+
+    const result = await runCommentary({
+      leagueId: LEAGUE_ID,
+      nflSeasonYear: YEAR,
+      weekNumber: WEEK,
+    });
+
+    expect(mocks.generateText).toHaveBeenCalledTimes(4);
+    expect(result.sentences).toEqual([sentence]);
+    expect(row?.status).toBe(CommentaryRunStatus.COMPLETED);
+    expect(row?.stopReason).toBeNull();
+    expect(row?.sentences).toEqual([sentence]);
+  });
+
+  it("stores a new quiet reason when a quiet row is replaced with zero lines", async () => {
+    row = {
+      ...heldRun([QUIET_WEEK_SENTENCE]),
+      stopReason: "quiet: model proposed nothing",
+    };
+    mocks.generateText.mockResolvedValue(
+      modelResult([{ ...line(view[0], "Not this week."), points: 9 }], 1_000),
+    );
+
+    const result = await replaceCompletedCommentary({
+      leagueId: LEAGUE_ID,
+      nflSeasonYear: YEAR,
+      weekNumber: WEEK,
+      runId: "run-kept",
+    });
+
+    expect(result).toEqual({
+      stored: true,
+      sentences: [QUIET_WEEK_SENTENCE],
+      stopReason: "quiet: no line passed the checker after 3 passes, $0.003",
+    });
+    expect(row?.sentences).toEqual([QUIET_WEEK_SENTENCE]);
+    expect(row?.stopReason).toBe("quiet: no line passed the checker after 3 passes, $0.003");
+    expect(row?.spendUsd.equals("0.203")).toBe(true);
+  });
+
+  it("adds carried spend on retry while the pass ceiling still starts at zero", async () => {
+    const sentence = "Alice took Buffalo for two.";
+    mocks.generateText.mockResolvedValueOnce(modelResult([line(view[0], sentence)], 1_000_000));
+
+    const result = await runCommentary({
+      leagueId: LEAGUE_ID,
+      nflSeasonYear: YEAR,
+      weekNumber: WEEK,
+      carriedSpendUsd: new Prisma.Decimal("2"),
+    });
+
+    expect(result.sentences).toEqual([sentence]);
+    expect(row?.spendUsd.equals("3")).toBe(true);
+    expect(row?.status).toBe(CommentaryRunStatus.COMPLETED);
+    expect(mocks.generateText).toHaveBeenCalledOnce();
+  });
+
+  it("logs each model call with tokens, estimated cost, and line counts", async () => {
+    mocks.generateText
+      .mockResolvedValueOnce({
+        ...modelResult([line(view[0], "Alice took Buffalo for two.")], 1_000, 2),
+        providerMetadata: { gateway: { cost: 0.004 } },
+      })
+      .mockResolvedValue(modelResult([], 1_000));
+
+    await runCommentary({
+      leagueId: LEAGUE_ID,
+      nflSeasonYear: YEAR,
+      weekNumber: WEEK,
+    });
+
+    expect(mocks.logEvent).toHaveBeenCalledTimes(4);
+    expect(mocks.logEvent).toHaveBeenNthCalledWith(1, {
+      level: "info",
+      domain: "commentary",
+      leagueId: LEAGUE_ID,
+      weekNumber: WEEK,
+      action: "model_call",
+      message: "commentary model call",
+      context: {
+        callIndex: 1,
+        inputTokens: 1_000,
+        outputTokens: 2,
+        estimatedCostUsd: "0.001004",
+        linesProposed: 1,
+        linesKept: 1,
+        linesDropped: 0,
+        gatewayCost: 0.004,
+      },
+    });
+  });
+});

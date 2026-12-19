@@ -68,7 +68,7 @@ export async function writeHeldCommentary(args: {
       weekNumber: week.weekNumber,
       status: CommentaryRunStatus.COMPLETED,
       sentences: replaced.sentences,
-      stopReason: null,
+      stopReason: replaced.stopReason,
     };
   }
 
@@ -79,7 +79,9 @@ export async function writeHeldCommentary(args: {
   });
 
   try {
-    await runCommentary(week);
+    await runCommentary(
+      stoppedRow != null ? { ...week, carriedSpendUsd: stoppedRow.spendUsd } : week,
+    );
   } catch (error) {
     await restoreStoppedRow(week, stoppedRow);
     throw error;

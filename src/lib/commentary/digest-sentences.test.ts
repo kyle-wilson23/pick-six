@@ -1,7 +1,11 @@
 import { CommentaryRunStatus } from "@prisma/client";
 import { describe, expect, it } from "vitest";
 
-import { digestCommentarySentences, heldCommentarySentences } from "./digest-sentences";
+import {
+  digestCommentarySentences,
+  heldCommentaryNote,
+  heldCommentarySentences,
+} from "./digest-sentences";
 import { QUIET_WEEK_SENTENCE } from "./quiet-week";
 
 describe("digestCommentarySentences", () => {
@@ -18,6 +22,12 @@ describe("digestCommentarySentences", () => {
         sentences: [QUIET_WEEK_SENTENCE],
       }),
     ).toEqual([QUIET_WEEK_SENTENCE]);
+    expect(
+      digestCommentarySentences({
+        status: CommentaryRunStatus.COMPLETED,
+        sentences: [QUIET_WEEK_SENTENCE],
+      }),
+    ).not.toContain("quiet: model proposed nothing");
   });
 
   it("hides a stop, including proved sentences already stored", () => {
@@ -68,5 +78,23 @@ describe("heldCommentarySentences", () => {
         },
       }),
     ).toEqual([]);
+  });
+});
+
+describe("heldCommentaryNote", () => {
+  it("passes the quiet reason through with a completed quiet row", () => {
+    expect(
+      heldCommentaryNote({
+        commentaryDebug: true,
+        run: {
+          status: CommentaryRunStatus.COMPLETED,
+          sentences: [QUIET_WEEK_SENTENCE],
+          stopReason: "quiet: model proposed nothing",
+        },
+      }),
+    ).toEqual({
+      sentences: [QUIET_WEEK_SENTENCE],
+      stopReason: "quiet: model proposed nothing",
+    });
   });
 });

@@ -58,6 +58,7 @@ describe("writeHeldCommentary", () => {
     mockReplaceCompleted.mockResolvedValue({
       stored: true,
       sentences: ["replacement that the stopped path must not keep"],
+      stopReason: null,
     });
     mockFindUnique.mockResolvedValue(completedRow);
     mockCreate.mockResolvedValue({});
@@ -83,11 +84,15 @@ describe("writeHeldCommentary", () => {
       }
       return { count: 0 };
     });
-    mockRunCommentary.mockImplementation(async () => {
+    mockRunCommentary.mockImplementation(async (args: { carriedSpendUsd?: string }) => {
       if (stored != null) {
         return { sentences: [] };
       }
-      stored = completedRow;
+      const carried = Number(args.carriedSpendUsd ?? 0);
+      stored = {
+        ...completedRow,
+        spendUsd: String(carried + 0.001),
+      };
       return { sentences: completedRow.sentences };
     });
 
@@ -105,6 +110,7 @@ describe("writeHeldCommentary", () => {
       leagueId: "lg-1",
       nflSeasonYear: 2026,
       weekNumber: 13,
+      carriedSpendUsd: "0.2",
     });
     expect(written).toEqual({
       ok: true,
@@ -116,6 +122,7 @@ describe("writeHeldCommentary", () => {
     });
     expect(mockReplaceCompleted).not.toHaveBeenCalled();
     expect(mockSendTuesdayDigest).not.toHaveBeenCalled();
+    expect(stored).toMatchObject({ spendUsd: "0.201" });
   });
 
   it("replaces a completed note when the pass finishes and does not delete it first", async () => {
@@ -157,7 +164,7 @@ describe("writeHeldCommentary", () => {
         throw new Error("replacement pass ran after the completed row was deleted");
       }
       stored = { ...stored, sentences: next, stopReason: null, spendUsd: "0.001" };
-      return { stored: true, sentences: next };
+      return { stored: true, sentences: next, stopReason: null };
     });
 
     const written = await writeHeldCommentary({ leagueId: "lg-1", viewerUserId: "u-1" });
@@ -301,6 +308,23 @@ describe("writeHeldCommentary", () => {
     });
   });
 
+  it("returns the stored quiet reason after a completed replace", async () => {
+    mockReplaceCompleted.mockResolvedValue({
+      stored: true,
+      sentences: ["Quiet week. Nothing new for the record book."],
+      stopReason: "quiet: model proposed nothing",
+    });
+
+    await expect(writeHeldCommentary({ leagueId: "lg-1", viewerUserId: "u-1" })).resolves.toEqual({
+      ok: true,
+      nflSeasonYear: 2026,
+      weekNumber: 13,
+      status: CommentaryRunStatus.COMPLETED,
+      sentences: ["Quiet week. Nothing new for the record book."],
+      stopReason: "quiet: model proposed nothing",
+    });
+  });
+
   it("reports a stopped run instead of a stored note", async () => {
     mockFindUnique.mockResolvedValue({
       status: CommentaryRunStatus.STOPPED,
@@ -313,6 +337,12 @@ describe("writeHeldCommentary", () => {
       ok: false,
       code: "NOT_STORED",
       stopReason: "gateway down",
+    });
+    expect(mockRunCommentary).toHaveBeenCalledWith({
+      leagueId: "lg-1",
+      nflSeasonYear: 2026,
+      weekNumber: 13,
+      carriedSpendUsd: "0.2",
     });
   });
 

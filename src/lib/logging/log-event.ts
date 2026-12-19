@@ -4,7 +4,7 @@ import { redactSensitive } from "@/lib/logging/redact-sensitive";
 
 export type LogLevel = "info" | "warn" | "error";
 
-export type LogDomain = "email" | "cron" | "api" | "webhook" | "scoring";
+export type LogDomain = "email" | "cron" | "api" | "webhook" | "scoring" | "commentary";
 
 export type LogEventInput = {
   level: LogLevel;

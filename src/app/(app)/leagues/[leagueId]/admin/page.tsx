@@ -18,7 +18,7 @@ import { CommentarySwitch } from "@/components/admin/CommentarySwitch";
 import { HeldCommentaryNote } from "@/components/admin/HeldCommentaryNote";
 import { WriteHeldCommentaryButton } from "@/components/admin/WriteHeldCommentaryButton";
 import { auth } from "@/lib/auth";
-import { heldCommentarySentences } from "@/lib/commentary/digest-sentences";
+import { heldCommentaryNote } from "@/lib/commentary/digest-sentences";
 import { buildAdminOverrideData } from "@/lib/admin/build-admin-override-data";
 import { getAuditLog } from "@/lib/admin/get-audit-log";
 import { getJailedVerification } from "@/lib/admin/get-jailed-verification";
@@ -117,10 +117,10 @@ export default async function LeagueAdminDashboardPage({ params }: PageProps) {
               weekNumber,
             },
           },
-          select: { status: true, sentences: true },
+          select: { status: true, sentences: true, stopReason: true },
         })
       : null;
-  const heldSentences = heldCommentarySentences({
+  const heldNote = heldCommentaryNote({
     commentaryDebug: league.commentaryDebug,
     run: commentaryRun,
   });
@@ -225,7 +225,10 @@ export default async function LeagueAdminDashboardPage({ params }: PageProps) {
                 )}
               </Stack>
             ) : null}
-            <HeldCommentaryNote sentences={heldSentences} />
+            <HeldCommentaryNote
+              sentences={heldNote.sentences}
+              stopReason={heldNote.stopReason}
+            />
             <AdminEmailComposer
               leagueId={leagueId}
               weekNumber={weekNumber}

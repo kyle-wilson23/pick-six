@@ -61,6 +61,19 @@ describe("logEvent", () => {
     expect(payload.context.membershipId).toBe("mem-1");
   });
 
+  it("accepts the commentary domain", () => {
+    const infoSpy = vi.spyOn(console, "info").mockImplementation(() => {});
+
+    logEvent({
+      level: "info",
+      domain: "commentary",
+      message: "commentary model call",
+    });
+
+    const payload = JSON.parse(String(infoSpy.mock.calls[0]?.[0])) as { domain: string };
+    expect(payload.domain).toBe("commentary");
+  });
+
   it("timestamp is valid ISO 8601", () => {
     const infoSpy = vi.spyOn(console, "info").mockImplementation(() => {});
 

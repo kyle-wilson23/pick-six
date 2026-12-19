@@ -21,7 +21,7 @@ describe("league admin held note", () => {
 
     expect(page).not.toMatch(/runCommentary|generateText|from ["']ai["']/);
     expect(page).not.toContain("Quiet week. Nothing new for the record book.");
-    expect(page).toContain("heldCommentarySentences({");
+    expect(page).toContain("heldCommentaryNote({");
     expect(page).toContain("commentaryDebug: league.commentaryDebug");
     expect(page).toContain("prisma.commentaryRun.findUnique");
     expect(page).toContain("nflSeasonYear: season.nflSeasonYear");
@@ -38,6 +38,8 @@ describe("league admin held note", () => {
     expect(withoutSuperuserBranch).not.toContain("WriteHeldCommentaryButton");
     expect(withoutSuperuserBranch).not.toContain("CommentaryDebugSwitch");
     expect(withoutSuperuserBranch).toContain("HeldCommentaryNote");
-    expect(withoutSuperuserBranch).toContain("sentences={heldSentences}");
+    expect(withoutSuperuserBranch).toContain("sentences={heldNote.sentences}");
+    expect(page).toContain("stopReason: true");
+    expect(withoutSuperuserBranch).toContain("stopReason={heldNote.stopReason}");
   });
 });

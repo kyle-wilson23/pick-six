@@ -4,6 +4,7 @@ import { generateText, Output } from "ai";
 import { CommentaryRunStatus, Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/db";
+import { logEvent } from "@/lib/logging/log-event";
 
 import { confirmCommentaryLineRecords, rewriteTeamPlayPhrase } from "./checker";
 import { readCommentaryConfig, type CommentaryConfig } from "./commentary-config";
@@ -15,6 +16,7 @@ import { addCallSpend, type CallTokenUsage } from "./spend";
 import { loadCommentaryWeekView, type CommentaryWeekViewRow } from "./week-view";
 
 const CONFIRMED_LINE_CAP = 3;
+const NO_PROGRESS_CALL_LIMIT = 3;
 
 export type CommentaryRunResult = {
   sentences: string[];
@@ -42,6 +44,75 @@ function pricedUsage(
 function stopReasonFor(error: unknown): string {
   if (error instanceof Error && error.message.trim() !== "") return error.message;
   return "model call failed";
+}
+
+function formatPassSpend(spend: Prisma.Decimal): string {
+  return `$${spend.toString()}`;
+}
+
+function quietStopReason(args: {
+  callCount: number;
+  spend: Prisma.Decimal;
+  noProgressStreak: number;
+  everyCallEmpty: boolean;
+}): string {
+  if (args.callCount === 0) {
+    return "quiet: ceiling reached after 0 passes, $0";
+  }
+  if (args.noProgressStreak >= NO_PROGRESS_CALL_LIMIT) {
+    if (args.everyCallEmpty) return "quiet: model proposed nothing";
+    return `quiet: no line passed the checker after ${args.callCount} passes, ${formatPassSpend(args.spend)}`;
+  }
+  return `quiet: ceiling reached after ${args.callCount} passes, ${formatPassSpend(args.spend)}`;
+}
+
+function gatewayCostFrom(metadata: unknown): unknown {
+  if (metadata == null || typeof metadata !== "object") return undefined;
+  const gateway = (metadata as { gateway?: unknown }).gateway;
+  if (gateway == null || typeof gateway !== "object") return undefined;
+  if (!("cost" in gateway)) return undefined;
+  return (gateway as { cost: unknown }).cost;
+}
+
+function hasConfirmedSentences(sentences: readonly string[]): boolean {
+  return sentences.some(
+    (sentence) => sentence !== QUIET_WEEK_SENTENCE && sentence.trim() !== "",
+  );
+}
+
+function logCommentaryCall(args: {
+  leagueId: string;
+  weekNumber: number;
+  callIndex: number;
+  inputTokens: number | undefined;
+  outputTokens: number | undefined;
+  estimatedCostUsd: string;
+  linesProposed: number;
+  linesKept: number;
+  linesDropped: number;
+  gatewayCost: unknown;
+}): void {
+  const context: Record<string, unknown> = {
+    callIndex: args.callIndex,
+    inputTokens: args.inputTokens ?? null,
+    outputTokens: args.outputTokens ?? null,
+    estimatedCostUsd: args.estimatedCostUsd,
+    linesProposed: args.linesProposed,
+    linesKept: args.linesKept,
+    linesDropped: args.linesDropped,
+  };
+  if (args.gatewayCost !== undefined) {
+    context.gatewayCost = args.gatewayCost;
+  }
+  logEvent({
+    level: "info",
+    domain: "commentary",
+    leagueId: args.leagueId,
+    weekNumber: args.weekNumber,
+    action: "model_call",
+    message: "commentary model call",
+    context,
+  });
 }
 
 function voiceSamples(digestYear: number): string[] {
@@ -189,31 +260,38 @@ type CommentaryPassOutcome =
       outcome: "completed";
       spend: Prisma.Decimal;
       sentences: string[];
+      stopReason: string | null;
     };
 
 export type CompletedCommentaryReplacement =
-  | { stored: true; sentences: string[] }
+  | { stored: true; sentences: string[]; stopReason: string | null }
   | { stored: false; stopReason: string };
 
 async function stopCommentaryPass(args: {
   persistDuringPass: boolean;
   runId: string;
   stopReason: string;
-  spend: Prisma.Decimal;
+  passSpend: Prisma.Decimal;
+  priorSpendUsd: Prisma.Decimal;
   sentences: string[];
 }): Promise<CommentaryPassOutcome> {
   if (args.persistDuringPass) {
-    await finishStopped(args.runId, args.stopReason, args.spend, args.sentences);
+    await finishStopped(
+      args.runId,
+      args.stopReason,
+      args.priorSpendUsd.add(args.passSpend),
+      args.sentences,
+    );
   }
   return {
     outcome: "stopped",
     stopReason: args.stopReason,
-    spend: args.spend,
+    spend: args.passSpend,
     sentences: args.sentences,
   };
 }
 
-/** Ceiling, checker, and model loop. Spend starts at zero. Mid-pass writes run only when asked. */
+/** Ceiling, checker, and model loop. Pass spend starts at zero. Mid-pass writes run only when asked. */
 async function executeCommentaryPass(args: {
   runId: string;
   leagueId: string;
@@ -222,6 +300,7 @@ async function executeCommentaryPass(args: {
   ceilingUsd: Prisma.Decimal;
   config: CallableCommentaryConfig;
   persistDuringPass: boolean;
+  priorSpendUsd: Prisma.Decimal;
 }): Promise<CommentaryPassOutcome> {
   const digest = { year: args.nflSeasonYear, week: args.weekNumber };
   const confirmed: string[] = [];
@@ -229,15 +308,30 @@ async function executeCommentaryPass(args: {
   const dropped: string[] = [];
   let alreadySaid: string[] | null = null;
   let spend = new Prisma.Decimal(0);
+  let callCount = 0;
+  let noProgressStreak = 0;
+  let everyCallEmpty = true;
+  const storedSpend = () => args.priorSpendUsd.add(spend);
 
-  while (confirmed.length < CONFIRMED_LINE_CAP && spend.lessThan(args.ceilingUsd)) {
+  while (
+    confirmed.length < CONFIRMED_LINE_CAP &&
+    spend.lessThan(args.ceilingUsd) &&
+    noProgressStreak < NO_PROGRESS_CALL_LIMIT
+  ) {
     const promptRows = await loadCommentaryWeekView(args);
     let lines: CommentaryLine[];
     let spentNothing: boolean;
+    let inputTokens: number | undefined;
+    let outputTokens: number | undefined;
+    let estimatedCostUsd = "0";
+    let gatewayCost: unknown;
+    let calledModel = false;
     try {
       if (alreadySaid == null) {
         alreadySaid = await earlierKeptSentences(args.leagueId, args.runId);
       }
+      calledModel = true;
+      callCount += 1;
       const result = await generateText({
         model: args.config.modelId,
         output: Output.object({ schema: commentaryLineListSchema }),
@@ -253,28 +347,61 @@ async function executeCommentaryPass(args: {
       const usage = pricedUsage(result.totalUsage);
       const nextSpend = addCallSpend(spend, usage, args.config);
       spentNothing = usage == null || nextSpend.equals(spend);
+      estimatedCostUsd = nextSpend.sub(spend).toString();
       spend = nextSpend;
+      inputTokens = result.totalUsage?.inputTokens;
+      outputTokens = result.totalUsage?.outputTokens;
+      gatewayCost = gatewayCostFrom(result.providerMetadata);
       const output = result.output;
       if (output == null) {
+        logCommentaryCall({
+          leagueId: args.leagueId,
+          weekNumber: args.weekNumber,
+          callIndex: callCount,
+          inputTokens,
+          outputTokens,
+          estimatedCostUsd,
+          linesProposed: 0,
+          linesKept: 0,
+          linesDropped: 0,
+          gatewayCost,
+        });
         return stopCommentaryPass({
           persistDuringPass: args.persistDuringPass,
           runId: args.runId,
           stopReason: "model returned no output",
-          spend,
+          passSpend: spend,
+          priorSpendUsd: args.priorSpendUsd,
           sentences: confirmed,
         });
       }
       lines = output.lines;
     } catch (error) {
+      if (calledModel) {
+        logCommentaryCall({
+          leagueId: args.leagueId,
+          weekNumber: args.weekNumber,
+          callIndex: callCount,
+          inputTokens,
+          outputTokens,
+          estimatedCostUsd,
+          linesProposed: 0,
+          linesKept: 0,
+          linesDropped: 0,
+          gatewayCost,
+        });
+      }
       return stopCommentaryPass({
         persistDuringPass: args.persistDuringPass,
         runId: args.runId,
         stopReason: stopReasonFor(error),
-        spend,
+        passSpend: spend,
+        priorSpendUsd: args.priorSpendUsd,
         sentences: confirmed,
       });
     }
 
+    const confirmedBefore = confirmed.length;
     try {
       const freshRows = await loadCommentaryWeekView(args);
       const keptRecords = confirmCommentaryLineRecords(
@@ -308,39 +435,90 @@ async function executeCommentaryPass(args: {
       if (args.persistDuringPass) {
         await prisma.commentaryRun.update({
           where: { id: args.runId },
-          data: { spendUsd: spend, sentences: confirmed },
+          data: { spendUsd: storedSpend(), sentences: confirmed },
         });
       }
     } catch (error) {
+      logCommentaryCall({
+        leagueId: args.leagueId,
+        weekNumber: args.weekNumber,
+        callIndex: callCount,
+        inputTokens,
+        outputTokens,
+        estimatedCostUsd,
+        linesProposed: lines.length,
+        linesKept: 0,
+        linesDropped: lines.length,
+        gatewayCost,
+      });
       return stopCommentaryPass({
         persistDuringPass: args.persistDuringPass,
         runId: args.runId,
         stopReason: stopReasonFor(error),
-        spend,
+        passSpend: spend,
+        priorSpendUsd: args.priorSpendUsd,
         sentences: confirmed,
       });
     }
+
+    const linesKept = confirmed.length - confirmedBefore;
+    logCommentaryCall({
+      leagueId: args.leagueId,
+      weekNumber: args.weekNumber,
+      callIndex: callCount,
+      inputTokens,
+      outputTokens,
+      estimatedCostUsd,
+      linesProposed: lines.length,
+      linesKept,
+      linesDropped: Math.max(0, lines.length - linesKept),
+      gatewayCost,
+    });
+
+    if (lines.length > 0) everyCallEmpty = false;
+    if (linesKept > 0) noProgressStreak = 0;
+    else noProgressStreak += 1;
 
     if (spentNothing && confirmed.length < CONFIRMED_LINE_CAP) {
       return stopCommentaryPass({
         persistDuringPass: args.persistDuringPass,
         runId: args.runId,
         stopReason: "model call reported no token spend",
-        spend,
+        passSpend: spend,
+        priorSpendUsd: args.priorSpendUsd,
         sentences: confirmed,
       });
     }
-    if (confirmed.length >= CONFIRMED_LINE_CAP || !spend.lessThan(args.ceilingUsd)) {
+    if (
+      confirmed.length >= CONFIRMED_LINE_CAP ||
+      !spend.lessThan(args.ceilingUsd) ||
+      noProgressStreak >= NO_PROGRESS_CALL_LIMIT
+    ) {
       break;
     }
   }
 
-  const sentences = confirmed.length === 0 ? [QUIET_WEEK_SENTENCE] : confirmed;
-  return { outcome: "completed", spend, sentences };
+  if (confirmed.length === 0) {
+    return {
+      outcome: "completed",
+      spend,
+      sentences: [QUIET_WEEK_SENTENCE],
+      stopReason: quietStopReason({
+        callCount,
+        spend,
+        noProgressStreak,
+        everyCallEmpty,
+      }),
+    };
+  }
+  return { outcome: "completed", spend, sentences: confirmed, stopReason: null };
 }
 
-export async function runCommentary(args: RunKey): Promise<CommentaryRunResult> {
+export async function runCommentary(
+  args: RunKey & { carriedSpendUsd?: Prisma.Decimal },
+): Promise<CommentaryRunResult> {
   await ensureLeaguePersons(args.leagueId);
+  const carriedSpendUsd = args.carriedSpendUsd ?? new Prisma.Decimal(0);
 
   const existing = await prisma.commentaryRun.findUnique({
     where: {
@@ -363,7 +541,7 @@ export async function runCommentary(args: RunKey): Promise<CommentaryRunResult> 
           weekNumber: args.weekNumber,
           status: CommentaryRunStatus.STOPPED,
           stopReason: config.stopReason,
-          spendUsd: new Prisma.Decimal(0),
+          spendUsd: carriedSpendUsd,
           sentences: [],
         },
       });
@@ -391,7 +569,7 @@ export async function runCommentary(args: RunKey): Promise<CommentaryRunResult> 
         nflSeasonYear: args.nflSeasonYear,
         weekNumber: args.weekNumber,
         status: CommentaryRunStatus.STARTED,
-        spendUsd: new Prisma.Decimal(0),
+        spendUsd: carriedSpendUsd,
         sentences: [],
       },
     });
@@ -408,6 +586,7 @@ export async function runCommentary(args: RunKey): Promise<CommentaryRunResult> 
     ceilingUsd,
     config,
     persistDuringPass: true,
+    priorSpendUsd: carriedSpendUsd,
   });
   if (pass.outcome === "stopped") {
     return { sentences: [] };
@@ -416,8 +595,8 @@ export async function runCommentary(args: RunKey): Promise<CommentaryRunResult> 
     where: { id: run.id },
     data: {
       status: CommentaryRunStatus.COMPLETED,
-      stopReason: null,
-      spendUsd: pass.spend,
+      stopReason: pass.stopReason,
+      spendUsd: carriedSpendUsd.add(pass.spend),
       sentences: pass.sentences,
     },
   });
@@ -443,6 +622,14 @@ export async function replaceCompletedCommentary(
     throw new Error("league not found");
   }
 
+  const existing = await prisma.commentaryRun.findUnique({
+    where: { id: args.runId },
+    select: { spendUsd: true, sentences: true, stopReason: true, status: true },
+  });
+  if (existing == null) {
+    throw new Error("commentary run not found");
+  }
+
   const pass = await executeCommentaryPass({
     runId: args.runId,
     leagueId: args.leagueId,
@@ -451,19 +638,37 @@ export async function replaceCompletedCommentary(
     ceilingUsd: league.commentaryWeeklyCeilingUsd,
     config,
     persistDuringPass: false,
+    priorSpendUsd: existing.spendUsd,
   });
+  const storedSpend = existing.spendUsd.add(pass.spend);
   if (pass.outcome === "stopped") {
+    await prisma.commentaryRun.update({
+      where: { id: args.runId },
+      data: { spendUsd: storedSpend },
+    });
     return { stored: false, stopReason: pass.stopReason };
   }
 
+  const keepExisting =
+    pass.sentences.length === 1 &&
+    pass.sentences[0] === QUIET_WEEK_SENTENCE &&
+    hasConfirmedSentences(existing.sentences);
   const completed = await prisma.commentaryRun.update({
     where: { id: args.runId },
-    data: {
-      status: CommentaryRunStatus.COMPLETED,
-      stopReason: null,
-      spendUsd: pass.spend,
-      sentences: pass.sentences,
-    },
+    data: keepExisting
+      ? {
+          spendUsd: storedSpend,
+        }
+      : {
+          status: CommentaryRunStatus.COMPLETED,
+          stopReason: pass.stopReason,
+          spendUsd: storedSpend,
+          sentences: pass.sentences,
+        },
   });
-  return { stored: true, sentences: digestCommentarySentences(completed) };
+  return {
+    stored: true,
+    sentences: digestCommentarySentences(completed),
+    stopReason: completed.stopReason,
+  };
 }

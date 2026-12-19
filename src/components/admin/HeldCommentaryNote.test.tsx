@@ -9,10 +9,10 @@ import { HeldCommentaryNote } from "./HeldCommentaryNote";
 
 const theme = createTheme({ palette: { mode: "dark" } });
 
-function renderNote(sentences: string[]) {
+function renderNote(sentences: string[], stopReason?: string | null) {
   return render(
     <ThemeProvider theme={theme}>
-      <HeldCommentaryNote sentences={sentences} />
+      <HeldCommentaryNote sentences={sentences} stopReason={stopReason} />
     </ThemeProvider>,
   );
 }
@@ -36,5 +36,11 @@ describe("HeldCommentaryNote", () => {
     expect(container.innerHTML).toBe("");
     expect(screen.queryByText(QUIET_WEEK_SENTENCE)).toBeNull();
     expect(screen.queryByRole("list")).toBeNull();
+  });
+
+  it("shows the quiet reason beside the quiet sentence", () => {
+    renderNote([QUIET_WEEK_SENTENCE], "quiet: model proposed nothing");
+    expect(screen.getByText(QUIET_WEEK_SENTENCE)).toBeTruthy();
+    expect(screen.getByText("quiet: model proposed nothing")).toBeTruthy();
   });
 });

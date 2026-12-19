@@ -864,3 +864,27 @@ Pre-existing matchup-card issues. Removing the repeated spread footer did not in
 - source_spec: `_bmad-output/implementation-artifacts/spec-quantified-commentary-lines.md`
   summary: A commentary line with `count: null` can state a number the app never recounts, and a claim's filter is not compared with the prose it sits beside.
   evidence: `confirmCommentaryLines` runs the claim check only when `count` is set, and `confirmCountClaim` checks that the sentence carries each claimed year and count in order, not what the prose says about a person or team. Closing it needs a prose parser or a rule on unclaimed numbers, which the spec rules out for now (the spec keeps `count: null` as today's check). Settle it by reading real Tuesday digests for a few weeks and counting lines whose numbers were unverified.
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-weekly-commentary-stop-and-spend.md`
+  summary: Two overlapping replace passes on one completed commentary row can drop one pass's spend.
+  evidence: `replaceCompletedCommentary` reads `spendUsd`, runs the pass, then writes prior plus pass spend. A second overlapping replace can read the same prior value. Pre-existing last-write race on that row; this change makes the lost field cumulative spend.
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-weekly-commentary-stop-and-spend.md`
+  summary: A commentary row deleted while a replace pass is running can throw and leave that pass's spend unstored.
+  evidence: Replace updates by `runId` after the pass. A concurrent delete is unverified. If it happens, the update throws and the pass spend is not written. Settle by reproducing a delete during regenerate.
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-weekly-commentary-stop-and-spend.md`
+  summary: A week-view load throw before the model try can abort a commentary pass without storing a stop.
+  evidence: `loadCommentaryWeekView` is awaited before the generateText try, as it was before this change. A throw leaves a STARTED first run or a replace 500.
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-weekly-commentary-stop-and-spend.md`
+  summary: A hung commentary model call can leave pass spend unrecorded.
+  evidence: `generateText` has no timeout, same as before this change. The pass waits until the call returns or the process dies.
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-weekly-commentary-stop-and-spend.md`
+  summary: A crash during a replace pass still loses that pass's spend.
+  evidence: Replace keeps `persistDuringPass` false so the completed note stays visible. Spend is written only when the pass stops or finishes. A process death mid-pass writes nothing.
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-weekly-commentary-stop-and-spend.md`
+  summary: A throw from `replaceCompletedCommentary` still becomes an admin API 500.
+  evidence: `writeHeldCommentary` does not catch replace throws, same as the earlier regenerate path. The new missing-row throw follows that same escape.

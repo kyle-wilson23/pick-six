@@ -70,6 +70,7 @@ Keep domain logic in **`lib/domain`** testable; Route Handlers orchestrate I/O.
 
 - TypeScript **strict** when enabled; ESLint clean for new code.
 - **Vitest:** `npm test` (watch: `npm run test:watch`). Prefer co-located `*.test.ts` / `*.test.tsx` (or `__tests__/`) per architecture doc — especially for `lib/domain` and pure helpers.
+- **Weekly commentary eval:** If a `bmad-build` run touches a commentary change, or a commentary change is executed otherwise, the agent runs the golden-set eval before treating the work as done. The eval is also available on demand. Default is a live model run that spends. Fixture mode is available and does not call the model. `npm test` stays the unit suite.
 
 ## Docs and planning
 

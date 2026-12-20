@@ -1,0 +1,27 @@
+- id: "1"
+  title: Move the unit suite to Node 22 and Vitest 5
+  description: >-
+    CAP-1. Local and CI run Node.js >= 22.12.0, Vitest 5.x, and Vite >= 6.4.0,
+    and the existing unit tests pass. This lands before the eval runner.
+  spec_checkpoint: false
+  done_checkpoint: false
+  invoke_dev_with: >-
+    Start from the Vitest 5 static scan in stack.md.
+- id: "2"
+  title: Golden-set eval for weekly commentary
+  description: >-
+    CAP-2 and CAP-4. Repo golden cases and deterministic assertions from
+    failure-modes.md, with live spend by default, fixture mode, on-demand runs,
+    and an agent run after a commentary change.
+  spec_checkpoint: false
+  done_checkpoint: false
+  invoke_dev_with: >-
+    Live spend is the default; fixture mode must still work.
+- id: "3"
+  title: Grade the stored Tuesday note
+  description: >-
+    CAP-3. After a Tuesday run, load CommentaryRun.sentences and apply the same
+    assertions without calling the model. A fail is a health signal.
+  spec_checkpoint: false
+  done_checkpoint: false
+  invoke_dev_with: ""

@@ -1,0 +1,15 @@
+[
+  {"claim": "Promptfoo Community is free forever and includes all LLM evaluation features; continuous monitoring is Enterprise", "class": "pricing", "pub_date": "2026-12"},
+  {"claim": "vitest-evals 0.19.0 requires vitest >=5 <6", "class": "compatibility", "pub_date": "2026-12"},
+  {"claim": "DeepEval TypeScript peer dependency includes ai >=7.0.93 <8", "class": "compatibility", "pub_date": "2026-11"},
+  {"claim": "Langfuse Hobby is free with 50k units/month and 30 days data access", "class": "pricing", "pub_date": "2026-12"},
+  {"claim": "Promptfoo can grade already-generated outputs with --model-outputs", "class": "compatibility", "pub_date": "2026-12"},
+  {"claim": "Evalite is archived and no longer maintained", "class": "ecosystem", "pub_date": "2026-11"},
+  {"claim": "OpenAI hosted Evals shut down on 2026-11-30", "class": "ecosystem", "pub_date": "2026-11"},
+  {"claim": "Langfuse self-host needs Web, Worker, Postgres, ClickHouse, Redis/Valkey, and S3", "class": "compatibility", "pub_date": "2026-12"},
+  {"claim": "LLM judges can change verdicts across identical replications at temperature zero", "class": "landscape", "pub_date": "2026-11"},
+  {"claim": "Product evals grade a product's own traces against its own failure modes", "class": "landscape", "pub_date": "2026-11"},
+  {"claim": "vitest-evals matcher accepts raw values and synthetic judge context", "class": "compatibility", "pub_date": "2026-12"},
+  {"claim": "Vitest 5.0 requires Vite >= 6.4.0 and Node.js >= 22.12.0", "class": "compatibility", "pub_date": "2026-12"},
+  {"claim": "Promptfoo supports Node.js 22.x from 22.22.2, 24.x from 24.15.0, and 26 or later", "class": "compatibility", "pub_date": "2026-12"}
+]

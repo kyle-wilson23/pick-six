@@ -23,6 +23,8 @@ Built with **Next.js**, **MUI**, and **Prisma** / PostgreSQL. This is also a per
 
 ## Getting started
 
+**Node:** >= 22.12.0 (see [`.nvmrc`](.nvmrc)).
+
 1. **Install dependencies**
 
    ```bash
@@ -61,6 +63,8 @@ Built with **Next.js**, **MUI**, and **Prisma** / PostgreSQL. This is also a per
    Open [http://localhost:3000](http://localhost:3000).
 
 **Other scripts:** `npm run build` / `npm run start`, `npm run lint`, `npm test` (watch: `npm run test:watch`).
+
+**Weekly commentary evals** are separate from `npm test`. `npm run eval:commentary` is the live golden-set run and spends on the production model. `npm run eval:commentary:fixture` scores the same cases with no model call. `npm run grade:commentary -- <leagueId> <year> <week>` grades a stored Tuesday note.
 
 ## Planning & BMAD
 

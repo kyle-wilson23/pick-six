@@ -1,5 +1,5 @@
 import { PickOutcome } from "@prisma/client";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PrismaClient } from "@prisma/client";
 
 import { getPersonalPickHistory } from "./get-personal-pick-history";
@@ -7,6 +7,10 @@ import { getPersonalPickHistory } from "./get-personal-pick-history";
 const LEAGUE_ID = "league-1";
 const SEASON_ID = "season-1";
 const SEASON_YEAR = 2026;
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
 const MEMBERSHIP_ID = "mem-1";
 
 function makePick(overrides: {

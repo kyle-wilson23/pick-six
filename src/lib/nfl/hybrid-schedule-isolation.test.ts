@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PrismaClient } from "@prisma/client";
 
 import { getJailedTeamIdForLeagueWeek } from "@/lib/nfl/league-jailed";
@@ -14,6 +14,10 @@ const WEEK = 4;
  * Isolation matrix for hybrid Option B (spec acceptance criteria).
  */
 describe("hybrid schedule isolation", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
   it("real-after-test: real league week view is canonical only (no sim fixture rows)", async () => {
     const prisma = {
       league: { findUnique: vi.fn().mockResolvedValue({ isTestLeague: false }) },

@@ -1,5 +1,5 @@
 import { Prisma } from "@prisma/client";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { PrismaClient } from "@prisma/client";
 
@@ -29,6 +29,10 @@ function mockPrisma(games: { id: string }[], lines: LineRow[]): PrismaClient {
 }
 
 describe("getEffectiveOddsLinesForWeek", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
   it("returns an empty map when there are no games for the week", async () => {
     const prisma = mockPrisma([], []);
     const out = await getEffectiveOddsLinesForWeek(prisma, 2026, 1);

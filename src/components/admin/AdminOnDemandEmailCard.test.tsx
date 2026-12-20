@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { ThemeProvider, createTheme } from "@mui/material";
 import { cleanup, fireEvent, render, screen, waitFor, waitForElementToBeRemoved } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   AdminOnDemandEmailCard,
@@ -9,6 +9,10 @@ import {
   formatAdminNoteFailureLine,
   openAdminNotePreview,
 } from "./AdminOnDemandEmailCard";
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
 
 afterEach(() => {
   cleanup();

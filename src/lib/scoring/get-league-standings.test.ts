@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PrismaClient } from "@prisma/client";
 
 import { getLeagueStandings } from "./get-league-standings";
@@ -6,6 +6,10 @@ import { getLeagueStandings } from "./get-league-standings";
 const LEAGUE_ID = "league-1";
 const SEASON_ID = "season-1";
 const SEASON_YEAR = 2026;
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
 
 const SCORED_AT = new Date("2026-09-15T00:00:00.000Z");
 

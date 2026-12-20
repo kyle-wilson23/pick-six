@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PrismaClient } from "@prisma/client";
 
 import {
@@ -8,6 +8,10 @@ import {
 
 const YEAR = 2026;
 const WEEK = 3;
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
 
 function baseGame(id: string, overrides: Partial<{
   homeTeamId: string;

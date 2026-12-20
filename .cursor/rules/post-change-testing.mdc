@@ -13,7 +13,7 @@ When you **finish** a set of edits (before treating work as done):
 
 3. **If you added or changed tests** (or touched code that already has tests), run **`npm test`**. For a quick local loop, **`npm run test:watch`** is available.
 
-3b. **If a `bmad-build` run touches a commentary change, or a commentary change is executed otherwise**, run the golden-set eval before treating the work as done. The eval is also available on demand. Default is a live model run that spends. Fixture mode does not call the model. `npm test` stays the unit suite.
+3b. **If a `bmad-build` run touches a commentary change, or a commentary change is executed otherwise**, run the golden-set eval before treating the work as done. The eval is also available on demand. Default is a live model run that spends: `npm run eval:commentary`. Fixture mode is `npm run eval:commentary:fixture` and does not call the model. Grade a stored Tuesday note with `npm run grade:commentary -- <leagueId> <year> <week>`. `npm test` stays the unit suite.
 
 4. **Keep tests focused** — Prefer testing **pure functions** and **domain logic** over mocking all of Next.js; integration/e2e can stay deferred per project norms.
 

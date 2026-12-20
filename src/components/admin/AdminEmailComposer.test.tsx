@@ -1,11 +1,15 @@
 // @vitest-environment jsdom
 import { ThemeProvider, createTheme } from "@mui/material";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { TUESDAY_DIGEST_FIRST_WEEK_DISABLED_LABEL } from "@/lib/email/has-concluded-first-competition-week";
 
 import { AdminEmailComposer } from "./AdminEmailComposer";
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
 
 afterEach(() => {
   cleanup();

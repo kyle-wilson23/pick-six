@@ -11,6 +11,7 @@ Related: [performance budgets](./performance-budgets.md), [observability ops run
 | Layer | Choice |
 |-------|--------|
 | App | **Vercel** (Hobby when eligible) |
+| Node | **>= 22.12.0** (Vercel project Node; matches `engines.node` and `.nvmrc`) |
 | Database | **Neon** Postgres (Free tier for MVP) |
 | Email | **Resend** |
 | ORM / migrations | **Prisma** via `npm run db:migrate:deploy` |

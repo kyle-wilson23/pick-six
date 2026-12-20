@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { NflGameStatus, PrismaClient } from "@prisma/client";
 
 import { finalizeNflWeek, isWeekFullyFinalized } from "./finalize-nfl-week";
@@ -57,6 +57,10 @@ describe("isWeekFullyFinalized", () => {
 });
 
 describe("finalizeNflWeek", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
   it("returns early without scoring when not all games are finalized", async () => {
     vi.mocked(scoreNflWeek).mockClear();
     const prisma = makePrisma([

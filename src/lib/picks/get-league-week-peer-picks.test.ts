@@ -1,5 +1,5 @@
 import { LeagueMembershipRole } from "@prisma/client";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PrismaClient } from "@prisma/client";
 
 import {
@@ -9,6 +9,10 @@ import {
 } from "./get-league-week-peer-picks";
 
 const DEADLINE = "2099-09-11T00:10:00.000Z";
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
 
 describe("isLeagueWeekPeerPicksUnlocked", () => {
   it("is locked before the deadline", () => {

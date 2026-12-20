@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { submitUserReport, type SubmitUserReportDeps } from "./submit-user-report";
 
@@ -31,6 +31,10 @@ const baseInput = {
 };
 
 describe("submitUserReport", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
   it("happy path creates an issue and sends a receipt", async () => {
     const d = deps();
     const result = await submitUserReport(baseInput, d);

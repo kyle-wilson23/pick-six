@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PrismaClient } from "@prisma/client";
 
 import { scoreNflWeek } from "./score-nfl-week";
@@ -8,6 +8,10 @@ const AWAY = "team-away";
 const OTHER = "team-other";
 const SEASON_YEAR = 2026;
 const WEEK = 1;
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
 
 type MockPick = { id: string; teamId: string; antiJailedBonus: boolean };
 

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   EMAIL_SEND_CONCURRENCY,
@@ -7,6 +7,10 @@ import {
 } from "./map-with-concurrency";
 
 describe("mapWithConcurrency", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
   it("maps all items and preserves order", async () => {
     const results = await mapWithConcurrency([1, 2, 3, 4], 2, async (n) => n * 10);
     expect(results).toEqual([10, 20, 30, 40]);

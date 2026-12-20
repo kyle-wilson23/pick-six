@@ -22,6 +22,7 @@ describe("fetchWeatherForGame", () => {
   const REAL_ENV = process.env;
 
   beforeEach(() => {
+    vi.clearAllMocks();
     process.env = { ...REAL_ENV, WEATHER_API_KEY: "test-key" };
     clearWeatherCacheForTests();
     // Pin Date.now() to 2 days before DT_FIRST so fixture dt values are "in the future".

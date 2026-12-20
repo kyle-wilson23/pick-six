@@ -4,6 +4,7 @@ import { logEvent } from "./log-event";
 
 describe("logEvent", () => {
   beforeEach(() => {
+    vi.clearAllMocks();
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-07-08T22:00:00.000Z"));
   });

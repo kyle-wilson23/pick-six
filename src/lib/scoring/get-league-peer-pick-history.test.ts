@@ -1,5 +1,5 @@
 import { LeagueMembershipRole, PickOutcome } from "@prisma/client";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PrismaClient } from "@prisma/client";
 
 import { computePickDeadlineUtc } from "@/lib/domain/pick-deadline";
@@ -10,6 +10,10 @@ import { getLeaguePeerPickHistory } from "./get-league-peer-pick-history";
 const LEAGUE_ID = "league-1";
 const SEASON_ID = "season-1";
 const SEASON_YEAR = 2026;
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
 
 function makePick(overrides: {
   nflWeekNumber: number;

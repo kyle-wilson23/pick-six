@@ -283,11 +283,14 @@ describe("sendTuesdayDigest", () => {
       expect(html).toContain("Alice");
       expect(html).toContain("Jailed team");
       expect(html).toContain("Buffalo Bills (BUF)");
+      expect(html).toContain("This week");
       for (const sentence of sentences) {
         expect(html).toContain(sentence);
+        expect(html.indexOf(sentence)).toBeLessThan(html.indexOf("Standings"));
       }
-      expect(html.indexOf("Jailed team")).toBeLessThan(html.indexOf("This week"));
-      expect(html.indexOf("This week")).toBeLessThan(html.indexOf("Make your picks"));
+      expect(html.indexOf("This week")).toBeLessThan(html.indexOf("Standings"));
+      expect(html.indexOf("Standings")).toBeLessThan(html.indexOf("Jailed team"));
+      expect(html.indexOf("Jailed team")).toBeLessThan(html.indexOf("Make your picks"));
       expect(html.indexOf("Make your picks")).toBeLessThan(
         html.indexOf("Note from your commissioner"),
       );
@@ -367,8 +370,12 @@ describe("sendTuesdayDigest", () => {
 
     const payload = mockResendSend.mock.calls[0][0] as { react?: ReactElement };
     const html = await render(payload.react!);
+    expect(html).toContain("This week");
     expect(html).toContain("Quiet week. Nothing new for the record book.");
-    expect(html).toContain("Standings");
+    expect(html.indexOf("This week")).toBeLessThan(html.indexOf("Standings"));
+    expect(html.indexOf("Quiet week. Nothing new for the record book.")).toBeLessThan(
+      html.indexOf("Standings"),
+    );
     expect(html).toContain("Jailed team");
   });
 

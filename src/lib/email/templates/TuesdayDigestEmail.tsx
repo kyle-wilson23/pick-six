@@ -102,6 +102,19 @@ export function TuesdayDigestEmail({
         {leagueName} — Week {weekNumber}
       </Heading>
 
+      {lines.length > 0 ? (
+        <Section style={sectionStyle}>
+          <Heading as="h2" style={subheadingStyle}>
+            This week
+          </Heading>
+          {lines.map((line, index) => (
+            <Text key={`${index}-${line}`} style={textStyle}>
+              {line}
+            </Text>
+          ))}
+        </Section>
+      ) : null}
+
       <Section style={sectionStyle}>
         <Heading as="h2" style={subheadingStyle}>
           Standings
@@ -145,19 +158,6 @@ export function TuesdayDigestEmail({
         </Heading>
         <Text style={textStyle}>{jailedLabel}</Text>
       </Section>
-
-      {lines.length > 0 ? (
-        <Section style={sectionStyle}>
-          <Heading as="h2" style={subheadingStyle}>
-            This week
-          </Heading>
-          {lines.map((line, index) => (
-            <Text key={`${index}-${line}`} style={textStyle}>
-              {line}
-            </Text>
-          ))}
-        </Section>
-      ) : null}
 
       <PrimaryCta href={picksUrl} label="Make your picks" />
 

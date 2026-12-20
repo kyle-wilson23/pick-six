@@ -44,9 +44,10 @@ describe("email templates CTA + plaintext fallback", () => {
       html.indexOf("Note from your commissioner"),
     );
     expect(html).not.toContain("This week");
+    expect(html.indexOf("<h1")).toBeLessThan(html.indexOf("Standings"));
   });
 
-  it("TuesdayDigestEmail prints lines after jailed and before the picks CTA", async () => {
+  it("TuesdayDigestEmail prints lines after the heading and before Standings", async () => {
     const html = await render(
       createElement(TuesdayDigestEmail, {
         leagueName: "Office League",
@@ -60,11 +61,55 @@ describe("email templates CTA + plaintext fallback", () => {
       }),
     );
 
-    expect(html.indexOf("Jailed team")).toBeLessThan(html.indexOf("Alice took Buffalo for two."));
-    expect(html.indexOf("Alice took Buffalo for two.")).toBeLessThan(html.indexOf("Make your picks"));
+    expect(html.indexOf("<h1")).toBeLessThan(html.indexOf("This week"));
+    expect(html.indexOf("This week")).toBeLessThan(html.indexOf("Alice took Buffalo for two."));
+    expect(html.indexOf("Alice took Buffalo for two.")).toBeLessThan(html.indexOf("Standings"));
+    expect(html.indexOf("Standings")).toBeLessThan(html.indexOf("Jailed team"));
+    expect(html.indexOf("Jailed team")).toBeLessThan(html.indexOf("Make your picks"));
     expect(html.indexOf("Make your picks")).toBeLessThan(
       html.indexOf("Note from your commissioner"),
     );
+  });
+
+  it("TuesdayDigestEmail prints the quiet line after the heading and before Standings", async () => {
+    const quiet = "Quiet week. Nothing new for the record book.";
+    const html = await render(
+      createElement(TuesdayDigestEmail, {
+        leagueName: "Office League",
+        weekNumber: 3,
+        standings: [],
+        jailedTeamName: "Eagles",
+        jailedTeamAbbreviation: "PHI",
+        picksUrl: "https://example.test/leagues/abc/picks",
+        adminNote: null,
+        lines: [quiet],
+      }),
+    );
+
+    expect(html.indexOf("<h1")).toBeLessThan(html.indexOf("This week"));
+    expect(html.indexOf("This week")).toBeLessThan(html.indexOf(quiet));
+    expect(html.indexOf(quiet)).toBeLessThan(html.indexOf("Standings"));
+  });
+
+  it("TuesdayDigestEmail keeps the test-league notice above commentary and Standings", async () => {
+    const html = await render(
+      createElement(TuesdayDigestEmail, {
+        leagueName: "Office League",
+        weekNumber: 3,
+        standings: [],
+        jailedTeamName: "Eagles",
+        jailedTeamAbbreviation: "PHI",
+        picksUrl: "https://example.test/leagues/abc/picks",
+        adminNote: null,
+        isTestLeague: true,
+        lines: ["Alice took Buffalo for two."],
+      }),
+    );
+
+    expect(html).toContain(TEST_LEAGUE_EMAIL_BODY_NOTICE);
+    expect(html.indexOf(TEST_LEAGUE_EMAIL_BODY_NOTICE)).toBeLessThan(html.indexOf("<h1"));
+    expect(html.indexOf("<h1")).toBeLessThan(html.indexOf("This week"));
+    expect(html.indexOf("This week")).toBeLessThan(html.indexOf("Standings"));
   });
 
   it("TuesdayDigestEmail standings show photo thumb or initials by imageUrl", async () => {

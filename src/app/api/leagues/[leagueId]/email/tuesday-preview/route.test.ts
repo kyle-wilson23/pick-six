@@ -90,6 +90,7 @@ describe("GET tuesday preview", () => {
 
     expect(response.status).toBe(200);
     expect(html).toContain("Alice took Buffalo for two.");
+    expect(html.indexOf("Alice took Buffalo for two.")).toBeLessThan(html.indexOf("Standings"));
     expect(html.indexOf("Alice took Buffalo for two.")).toBeLessThan(html.indexOf("Make your picks"));
     expect(mockRunCommentary).not.toHaveBeenCalled();
     expect(mockGenerateText).not.toHaveBeenCalled();
@@ -128,7 +129,11 @@ describe("GET tuesday preview", () => {
       params: Promise.resolve({ leagueId: LEAGUE_ID }),
     });
 
-    expect(await response.text()).toContain("Quiet week. Nothing new for the record book.");
+    const html = await response.text();
+    expect(html).toContain("Quiet week. Nothing new for the record book.");
+    expect(html.indexOf("Quiet week. Nothing new for the record book.")).toBeLessThan(
+      html.indexOf("Standings"),
+    );
     expect(mockRunCommentary).not.toHaveBeenCalled();
     expect(mockGenerateText).not.toHaveBeenCalled();
   });

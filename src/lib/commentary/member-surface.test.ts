@@ -30,8 +30,17 @@ describe("member surfaces", () => {
   });
 
   it("member routes and scoring readers do not reference the book", () => {
+    const standings = readFileSync(
+      join(process.cwd(), "src/app/(app)/leagues/[leagueId]/standings/page.tsx"),
+      "utf8",
+    );
+    expect(standings).toContain("getLeagueCurrentSeasonYear");
+    expect(standings).toContain("getLeagueStandings");
+    expect(standings).toContain("getBookYearStandings");
+    expect(standings).not.toContain("getCurrentNflSeasonYear");
+    expect(standings).not.toMatch(/runCommentary|loadCommentaryWeekView/);
+
     const pages = [
-      ["standings/page.tsx", "getLeagueStandings"],
       ["results/page.tsx", "getLeaguePeerPickHistory"],
       ["history/page.tsx", "getPersonalPickHistory"],
     ] as const;

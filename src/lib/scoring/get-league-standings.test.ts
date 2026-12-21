@@ -29,8 +29,20 @@ function makePrisma({
       nflWeekNumber?: number;
       scoredAt?: Date | null;
     }>;
+    participates?: boolean;
   }>;
 } = {}) {
+  const storedMemberships = memberships.map((m) => ({
+    id: m.id,
+    user: { image: null, ...m.user },
+    picks: (m.picks ?? []).map((pick, index) => ({
+      nflWeekNumber: pick.nflWeekNumber ?? index + 1,
+      outcome: pick.outcome,
+      pointsEarned: pick.pointsEarned,
+      scoredAt: pick.scoredAt === undefined ? SCORED_AT : pick.scoredAt,
+    })),
+  }));
+
   return {
     season: {
       findFirst: vi.fn().mockResolvedValue(
@@ -46,18 +58,22 @@ function makePrisma({
     leagueSimGame: {
       findMany: vi.fn().mockResolvedValue(simGames),
     },
-    leagueMembership: {
+    seasonParticipation: {
       findMany: vi.fn().mockResolvedValue(
-        memberships.map((m) => ({
-          id: m.id,
-          user: { image: null, ...m.user },
-          picks: (m.picks ?? []).map((pick, index) => ({
-            nflWeekNumber: pick.nflWeekNumber ?? index + 1,
-            outcome: pick.outcome,
-            pointsEarned: pick.pointsEarned,
-            scoredAt: pick.scoredAt === undefined ? SCORED_AT : pick.scoredAt,
-          })),
-        })),
+        memberships
+          .filter((m) => m.participates !== false)
+          .map((m) => ({ leagueMembershipId: m.id })),
+      ),
+    },
+    leagueMembership: {
+      findMany: vi.fn().mockImplementation(
+        async (args?: { where?: { id?: { in?: string[] } } }) => {
+          const ids = args?.where?.id?.in;
+          const rows = ids
+            ? storedMemberships.filter((m) => ids.includes(m.id))
+            : storedMemberships;
+          return rows;
+        },
       ),
     },
   } as unknown as PrismaClient;
@@ -446,5 +462,37 @@ describe("getLeagueStandings", () => {
     });
 
     expect(result).toEqual([]);
+  });
+
+  it("omits a player membership with no participation row for that year", async () => {
+    const prisma = makePrisma({
+      memberships: [
+        {
+          id: "mem-in",
+          user: { name: "In Year", email: "in@example.com" },
+          picks: [{ outcome: "WIN", pointsEarned: 1 }],
+        },
+        {
+          id: "mem-out",
+          user: { name: "Out Year", email: "out@example.com" },
+          picks: [{ outcome: "WIN", pointsEarned: 9 }],
+          participates: false,
+        },
+      ],
+    });
+
+    const result = await getLeagueStandings(prisma, {
+      leagueId: LEAGUE_ID,
+      nflSeasonYear: SEASON_YEAR,
+    });
+
+    expect(result.map((entry) => entry.membershipId)).toEqual(["mem-in"]);
+    expect(vi.mocked(prisma.seasonParticipation.findMany)).toHaveBeenCalledWith({
+      where: {
+        nflSeasonYear: SEASON_YEAR,
+        membership: { leagueId: LEAGUE_ID },
+      },
+      select: { leagueMembershipId: true },
+    });
   });
 });

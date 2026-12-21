@@ -13,6 +13,7 @@ import { skipTargetMainSx } from "@/theme/focus-visible-ring";
 
 import { DeleteLeagueDialog } from "./delete-league-dialog";
 import { FirstCompetitionWeekSettings } from "./first-competition-week-settings";
+import { LeagueNameSettings } from "./league-name-settings";
 import { NflOddsAdminPanel } from "./nfl-odds-admin-panel";
 
 type PageProps = {
@@ -77,19 +78,12 @@ export default async function LeagueSettingsPage({ params }: PageProps) {
         League settings
       </Typography>
       <Typography variant="body2" color="text.secondary">
-        Read-only summary for most fields. You can adjust the first competition week below until competition has
-        started for this season. Permanent league deletion is available below.
+        You can change the league name. Most other fields are a summary. You can adjust the first competition week
+        below until competition has started for this season. Permanent league deletion is available below.
       </Typography>
 
       <Stack spacing={2.5} sx={{ "& dt": { fontWeight: 600 }, "& dd": { margin: 0 } }}>
-        <div>
-          <Typography component="dt" variant="subtitle2">
-            League name
-          </Typography>
-          <Typography component="dd" variant="body1">
-            {league.name}
-          </Typography>
-        </div>
+        <LeagueNameSettings leagueId={leagueId} leagueName={league.name} />
         <div>
           <Typography component="dt" variant="subtitle2">
             League type

@@ -204,5 +204,21 @@ describe("past-only closed league pages", () => {
     );
     await renderPage(await LeagueSettingsPage({ params: Promise.resolve({ leagueId: LEAGUE_ID }) }));
     expect(screen.getByRole("heading", { name: "League settings" })).toBeTruthy();
+    expect(screen.getByText("Sunday League")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Edit league name" })).toBeTruthy();
+  });
+
+  it("404s Settings for a returning member who has not accepted", async () => {
+    getLeagueAccess.mockResolvedValue(pastOnlyAccess());
+    await expect(
+      LeagueSettingsPage({ params: Promise.resolve({ leagueId: LEAGUE_ID }) }),
+    ).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+
+  it("404s Settings for an accepted member", async () => {
+    getLeagueAccess.mockResolvedValue(leagueAccess({ hasCurrentSeasonParticipation: true }));
+    await expect(
+      LeagueSettingsPage({ params: Promise.resolve({ leagueId: LEAGUE_ID }) }),
+    ).rejects.toThrow("NEXT_NOT_FOUND");
   });
 });

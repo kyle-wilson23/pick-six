@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: '2026-04-11'
-last_updated: 12-21-2026 10:02 # story 13.4 done: returning member review past years
+last_updated: 12-21-2026 10:04 # epic 13 done: review an earlier season
 project: pick-six
 project_key: pick-six
 tracking_system: file-system
@@ -189,7 +189,7 @@ development_status:
   epic-12-retrospective: optional
 
   # Epic 13 — Review an earlier season (epics-league-renewal.md)
-  epic-13: backlog
+  epic-13: done
   13-1-review-an-earlier-year-on-standings: done
   13-2-review-an-earlier-year-on-my-picks: done
   13-3-review-an-earlier-year-on-results: done

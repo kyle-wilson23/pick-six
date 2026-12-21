@@ -111,7 +111,19 @@ function AntiJailedChip() {
   );
 }
 
-function teamCellTitle(entry: PickHistoryEntry): string {
+function hasTeamIdentity(
+  entry: PickHistoryEntry,
+): entry is PickHistoryEntry & { teamAbbreviation: string; teamName: string } {
+  return (
+    entry.teamAbbreviation != null &&
+    entry.teamName != null &&
+    entry.teamAbbreviation !== "" &&
+    entry.teamName !== ""
+  );
+}
+
+function teamCellTitle(entry: PickHistoryEntry): string | undefined {
+  if (!hasTeamIdentity(entry)) return undefined;
   if (entry.teamAbbreviation !== entry.teamName) {
     return `${entry.teamAbbreviation} ${entry.teamName}`;
   }
@@ -119,6 +131,10 @@ function teamCellTitle(entry: PickHistoryEntry): string {
 }
 
 function TeamCell({ entry }: { entry: PickHistoryEntry }) {
+  if (!hasTeamIdentity(entry)) {
+    return null;
+  }
+
   return (
     <Stack direction="row" spacing={1} alignItems="center" sx={{ minWidth: 0 }}>
       <TeamLogo

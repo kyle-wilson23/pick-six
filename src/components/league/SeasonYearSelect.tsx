@@ -7,7 +7,7 @@ import Typography from "@mui/material/Typography";
 import { useRouter } from "next/navigation";
 import { useEffect, useSyncExternalStore } from "react";
 
-const STORE_EVENT = "pick-six-standings-season-year";
+type SeasonYearSelectSurface = "standings" | "history";
 
 const visuallyHiddenSx = {
   position: "absolute",
@@ -26,6 +26,8 @@ type SeasonYearSelectProps = {
   leagueId: string;
   years: number[];
   value: number;
+  /** Defaults to Standings so 13.1 mounts stay unchanged. */
+  surface?: SeasonYearSelectSurface;
 };
 
 type StoredSeasonYear = {
@@ -33,12 +35,19 @@ type StoredSeasonYear = {
   announcement: string;
 };
 
-function seasonYearStorageKey(leagueId: string) {
-  return `standingsSeasonYear:${leagueId}`;
+function storeEvent(surface: SeasonYearSelectSurface) {
+  return `pick-six-${surface}-season-year`;
 }
 
-function readStoredSeasonYear(leagueId: string): StoredSeasonYear | null {
-  const raw = sessionStorage.getItem(seasonYearStorageKey(leagueId));
+function seasonYearStorageKey(surface: SeasonYearSelectSurface, leagueId: string) {
+  return `${surface}SeasonYear:${leagueId}`;
+}
+
+function readStoredSeasonYear(
+  surface: SeasonYearSelectSurface,
+  leagueId: string,
+): StoredSeasonYear | null {
+  const raw = sessionStorage.getItem(seasonYearStorageKey(surface, leagueId));
   if (raw == null) {
     return null;
   }
@@ -60,37 +69,47 @@ function readStoredSeasonYear(leagueId: string): StoredSeasonYear | null {
   return null;
 }
 
-function subscribeSeasonYear(onStoreChange: () => void) {
-  window.addEventListener(STORE_EVENT, onStoreChange);
-  return () => window.removeEventListener(STORE_EVENT, onStoreChange);
+function subscribeSeasonYear(surface: SeasonYearSelectSurface, onStoreChange: () => void) {
+  const eventName = storeEvent(surface);
+  window.addEventListener(eventName, onStoreChange);
+  return () => window.removeEventListener(eventName, onStoreChange);
 }
 
-function getAnnouncementSnapshot(leagueId: string, value: number) {
-  const stored = readStoredSeasonYear(leagueId);
+function getAnnouncementSnapshot(
+  surface: SeasonYearSelectSurface,
+  leagueId: string,
+  value: number,
+) {
+  const stored = readStoredSeasonYear(surface, leagueId);
   if (stored == null || stored.year !== value) {
     return "";
   }
   return stored.announcement;
 }
 
-export function SeasonYearSelect({ leagueId, years, value }: SeasonYearSelectProps) {
+export function SeasonYearSelect({
+  leagueId,
+  years,
+  value,
+  surface = "standings",
+}: SeasonYearSelectProps) {
   const router = useRouter();
   const announcement = useSyncExternalStore(
-    subscribeSeasonYear,
-    () => getAnnouncementSnapshot(leagueId, value),
+    (onStoreChange) => subscribeSeasonYear(surface, onStoreChange),
+    () => getAnnouncementSnapshot(surface, leagueId, value),
     () => "",
   );
 
   useEffect(() => {
-    const previous = readStoredSeasonYear(leagueId);
+    const previous = readStoredSeasonYear(surface, leagueId);
     const nextAnnouncement =
       previous != null && previous.year !== value ? `Showing ${value}.` : "";
     sessionStorage.setItem(
-      seasonYearStorageKey(leagueId),
+      seasonYearStorageKey(surface, leagueId),
       JSON.stringify({ year: value, announcement: nextAnnouncement }),
     );
-    window.dispatchEvent(new Event(STORE_EVENT));
-  }, [leagueId, value]);
+    window.dispatchEvent(new Event(storeEvent(surface)));
+  }, [leagueId, surface, value]);
 
   return (
     <>
@@ -102,7 +121,7 @@ export function SeasonYearSelect({ leagueId, years, value }: SeasonYearSelectPro
             if (!Number.isInteger(nextYear) || nextYear === value) {
               return;
             }
-            router.push(`/leagues/${leagueId}/standings?seasonYear=${nextYear}`);
+            router.push(`/leagues/${leagueId}/${surface}?seasonYear=${nextYear}`);
           }}
           inputProps={{ "aria-label": "Season" }}
           sx={{

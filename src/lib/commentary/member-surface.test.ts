@@ -40,20 +40,24 @@ describe("member surfaces", () => {
     expect(standings).not.toContain("getCurrentNflSeasonYear");
     expect(standings).not.toMatch(/runCommentary|loadCommentaryWeekView/);
 
-    const pages = [
-      ["results/page.tsx", "getLeaguePeerPickHistory"],
-      ["history/page.tsx", "getPersonalPickHistory"],
-    ] as const;
-    for (const [page, reader] of pages) {
-      const source = readFileSync(
-        join(process.cwd(), "src/app/(app)/leagues/[leagueId]", page),
-        "utf8",
-      );
-      expect(source).toContain("getCurrentNflSeasonYear");
-      expect(source).toContain(reader);
-      expect(source).not.toMatch(/bookRow|book_rows|BookRow/);
-      expect(source).not.toMatch(/runCommentary|loadCommentaryWeekView/);
-    }
+    const history = readFileSync(
+      join(process.cwd(), "src/app/(app)/leagues/[leagueId]/history/page.tsx"),
+      "utf8",
+    );
+    expect(history).toContain("getLeagueCurrentSeasonYear");
+    expect(history).toContain("getPersonalPickHistory");
+    expect(history).toContain("getPersonalBookPickHistory");
+    expect(history).not.toContain("getCurrentNflSeasonYear");
+    expect(history).not.toMatch(/runCommentary|loadCommentaryWeekView/);
+
+    const results = readFileSync(
+      join(process.cwd(), "src/app/(app)/leagues/[leagueId]/results/page.tsx"),
+      "utf8",
+    );
+    expect(results).toContain("getCurrentNflSeasonYear");
+    expect(results).toContain("getLeaguePeerPickHistory");
+    expect(results).not.toMatch(/bookRow|book_rows|BookRow/);
+    expect(results).not.toMatch(/runCommentary|loadCommentaryWeekView/);
     const readers = [
       "src/lib/scoring/get-league-standings.ts",
       "src/lib/scoring/get-league-peer-pick-history.ts",

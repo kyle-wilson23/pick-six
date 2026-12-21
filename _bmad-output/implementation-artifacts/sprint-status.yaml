@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: '2026-04-11'
-last_updated: 12-21-2026 10:04 # epic 13 done: review an earlier season
+last_updated: 12-21-2026 10:44 # story 14.1 done: change the league name
 project: pick-six
 project_key: pick-six
 tracking_system: file-system
@@ -198,5 +198,5 @@ development_status:
 
   # Epic 14 — Rename the league (epics-league-renewal.md)
   epic-14: backlog
-  14-1-change-the-league-name: backlog
+  14-1-change-the-league-name: done
   epic-14-retrospective: optional

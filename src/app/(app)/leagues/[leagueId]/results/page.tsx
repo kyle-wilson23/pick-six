@@ -2,21 +2,28 @@ import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
 import { notFound } from "next/navigation";
 
+import { SeasonYearSelect } from "@/components/league/SeasonYearSelect";
 import { LeagueResultsTable } from "@/components/results/LeagueResultsTable";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { LeagueMembershipRole } from "@prisma/client";
 import { getLeagueAccess } from "@/lib/league/get-league-access";
-import { getCurrentNflSeasonYear } from "@/lib/league/nfl-season";
+import {
+  getLeagueCurrentSeasonYear,
+  listLeagueSeasonYears,
+  parseSeasonYearSearchParam,
+  resolveLeagueSeasonYear,
+} from "@/lib/league/resolve-league-season-year";
 import { getLeaguePeerPickHistory } from "@/lib/scoring/get-league-peer-pick-history";
 import { appContentWidthSx } from "@/theme/app-content-width";
 import { skipTargetMainSx } from "@/theme/focus-visible-ring";
 
 type PageProps = {
   params: Promise<{ leagueId: string }>;
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
 };
 
-export default async function LeagueResultsPage({ params }: PageProps) {
+export default async function LeagueResultsPage({ params, searchParams }: PageProps) {
   const { leagueId } = await params;
   const session = await auth();
   if (!session?.user?.id) {
@@ -27,10 +34,28 @@ export default async function LeagueResultsPage({ params }: PageProps) {
   if (!access) {
     notFound();
   }
-  const nflSeasonYear = getCurrentNflSeasonYear();
+
+  const currentSeasonYear = await getLeagueCurrentSeasonYear(leagueId);
+  if (currentSeasonYear == null) {
+    notFound();
+  }
+
+  const years = await listLeagueSeasonYears({
+    leagueId,
+    membershipId:
+      access.isParticipant && access.membership != null ? access.membership.id : null,
+    currentSeasonYear,
+  });
+  const sp = await searchParams;
+  const seasonYear = resolveLeagueSeasonYear({
+    requestedYear: parseSeasonYearSearchParam(sp?.seasonYear),
+    years,
+    currentSeasonYear,
+  });
+
   const history = await getLeaguePeerPickHistory(prisma, {
     leagueId,
-    nflSeasonYear,
+    nflSeasonYear: seasonYear,
     callerRole: access.isAdmin ? LeagueMembershipRole.ADMIN : LeagueMembershipRole.MEMBER,
     callerMembershipId: access.membership?.id,
   });
@@ -48,9 +73,24 @@ export default async function LeagueResultsPage({ params }: PageProps) {
         py: 4,
       }}
     >
-      <Typography variant="h4" component="h1">
-        League Results
-      </Typography>
+      <Stack
+        direction={{ xs: "column", md: "row" }}
+        spacing={2}
+        alignItems={{ xs: "stretch", md: "center" }}
+        justifyContent="space-between"
+      >
+        <Typography variant="h4" component="h1">
+          League Results
+        </Typography>
+        <Stack alignItems="flex-end">
+          <SeasonYearSelect
+            leagueId={leagueId}
+            years={years}
+            value={seasonYear}
+            surface="results"
+          />
+        </Stack>
+      </Stack>
 
       <LeagueResultsTable history={history} currentMembershipId={access.membership?.id ?? ""} />
     </Stack>

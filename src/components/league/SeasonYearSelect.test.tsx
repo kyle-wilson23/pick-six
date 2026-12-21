@@ -87,6 +87,23 @@ describe("SeasonYearSelect", () => {
     expect(push).toHaveBeenCalledWith("/leagues/lg-1/history?seasonYear=2024");
   });
 
+  it("navigates Results when a year is chosen on the Results surface", () => {
+    render(
+      <ThemeProvider theme={theme}>
+        <SeasonYearSelect
+          leagueId="lg-1"
+          years={[2026, 2024, 2023]}
+          value={2026}
+          surface="results"
+        />
+      </ThemeProvider>,
+    );
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "Season" }));
+    fireEvent.click(screen.getByRole("option", { name: "2024" }));
+
+    expect(push).toHaveBeenCalledWith("/leagues/lg-1/results?seasonYear=2024");
+  });
+
   it("announces Showing {year}. when the year changes", () => {
     const { rerender } = renderSelect(2026, [2026, 2024, 2023], "lg-announce");
     expect(screen.getByRole("status").textContent).toBe("");
@@ -127,6 +144,33 @@ describe("SeasonYearSelect", () => {
     expect(screen.getByRole("status").textContent).toBe("Showing 2024.");
   });
 
+  it("announces Showing {year}. when the Results year changes", () => {
+    const { rerender } = render(
+      <ThemeProvider theme={theme}>
+        <SeasonYearSelect
+          leagueId="lg-results-announce"
+          years={[2026, 2024, 2023]}
+          value={2026}
+          surface="results"
+        />
+      </ThemeProvider>,
+    );
+    expect(screen.getByRole("status").textContent).toBe("");
+
+    rerender(
+      <ThemeProvider theme={theme}>
+        <SeasonYearSelect
+          leagueId="lg-results-announce"
+          years={[2026, 2024, 2023]}
+          value={2024}
+          surface="results"
+        />
+      </ThemeProvider>,
+    );
+
+    expect(screen.getByRole("status").textContent).toBe("Showing 2024.");
+  });
+
   it("does not announce on Standings after only the History year changed", () => {
     const { rerender, unmount } = render(
       <ThemeProvider theme={theme}>
@@ -155,6 +199,83 @@ describe("SeasonYearSelect", () => {
     render(
       <ThemeProvider theme={theme}>
         <SeasonYearSelect leagueId="lg-isolate" years={[2026, 2024, 2023]} value={2024} />
+      </ThemeProvider>,
+    );
+
+    expect(screen.getByRole("status").textContent).toBe("");
+  });
+
+  it("does not announce on Standings after only the Results year changed", () => {
+    const { rerender, unmount } = render(
+      <ThemeProvider theme={theme}>
+        <SeasonYearSelect
+          leagueId="lg-results-isolate"
+          years={[2026, 2024, 2023]}
+          value={2026}
+          surface="results"
+        />
+      </ThemeProvider>,
+    );
+
+    rerender(
+      <ThemeProvider theme={theme}>
+        <SeasonYearSelect
+          leagueId="lg-results-isolate"
+          years={[2026, 2024, 2023]}
+          value={2024}
+          surface="results"
+        />
+      </ThemeProvider>,
+    );
+    expect(screen.getByRole("status").textContent).toBe("Showing 2024.");
+    unmount();
+
+    render(
+      <ThemeProvider theme={theme}>
+        <SeasonYearSelect
+          leagueId="lg-results-isolate"
+          years={[2026, 2024, 2023]}
+          value={2024}
+        />
+      </ThemeProvider>,
+    );
+
+    expect(screen.getByRole("status").textContent).toBe("");
+  });
+
+  it("does not announce on History after only the Results year changed", () => {
+    const { rerender, unmount } = render(
+      <ThemeProvider theme={theme}>
+        <SeasonYearSelect
+          leagueId="lg-results-history-isolate"
+          years={[2026, 2024, 2023]}
+          value={2026}
+          surface="results"
+        />
+      </ThemeProvider>,
+    );
+
+    rerender(
+      <ThemeProvider theme={theme}>
+        <SeasonYearSelect
+          leagueId="lg-results-history-isolate"
+          years={[2026, 2024, 2023]}
+          value={2024}
+          surface="results"
+        />
+      </ThemeProvider>,
+    );
+    expect(screen.getByRole("status").textContent).toBe("Showing 2024.");
+    unmount();
+
+    render(
+      <ThemeProvider theme={theme}>
+        <SeasonYearSelect
+          leagueId="lg-results-history-isolate"
+          years={[2026, 2024, 2023]}
+          value={2024}
+          surface="history"
+        />
       </ThemeProvider>,
     );
 

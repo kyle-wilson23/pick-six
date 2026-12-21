@@ -54,8 +54,9 @@ describe("member surfaces", () => {
       join(process.cwd(), "src/app/(app)/leagues/[leagueId]/results/page.tsx"),
       "utf8",
     );
-    expect(results).toContain("getCurrentNflSeasonYear");
+    expect(results).toContain("getLeagueCurrentSeasonYear");
     expect(results).toContain("getLeaguePeerPickHistory");
+    expect(results).not.toContain("getCurrentNflSeasonYear");
     expect(results).not.toMatch(/bookRow|book_rows|BookRow/);
     expect(results).not.toMatch(/runCommentary|loadCommentaryWeekView/);
     const readers = [

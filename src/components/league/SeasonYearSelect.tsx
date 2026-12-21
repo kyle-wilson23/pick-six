@@ -7,7 +7,7 @@ import Typography from "@mui/material/Typography";
 import { useRouter } from "next/navigation";
 import { useEffect, useSyncExternalStore } from "react";
 
-type SeasonYearSelectSurface = "standings" | "history";
+type SeasonYearSelectSurface = "standings" | "history" | "results";
 
 const visuallyHiddenSx = {
   position: "absolute",

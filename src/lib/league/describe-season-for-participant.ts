@@ -1,3 +1,6 @@
+export const PAST_ONLY_JOINED_LEAGUE_COPY =
+  "You have not joined this season. Use your invitation email to join.";
+
 /** Season slice used by participant-facing copy helpers. */
 export type ParticipantSeasonSummary = null | {
   nflSeasonYear: number;

@@ -25,18 +25,23 @@ export async function getLeagueCurrentSeasonYear(
 /**
  * Newest first: current year, plus earlier participation years and earlier book years.
  * Superuser with no membership sees only the current year.
+ * Unaccepted returning members omit the current year.
  */
 export function buildLeagueSeasonYearList(args: {
   currentSeasonYear: number;
   membershipId: string | null;
   participationYears: readonly number[];
   bookYears: readonly number[];
+  omitCurrentYear?: boolean;
 }): number[] {
   if (args.membershipId == null) {
     return [args.currentSeasonYear];
   }
 
-  const years = new Set<number>([args.currentSeasonYear]);
+  const years = new Set<number>();
+  if (!args.omitCurrentYear) {
+    years.add(args.currentSeasonYear);
+  }
   for (const year of args.participationYears) {
     if (year < args.currentSeasonYear) {
       years.add(year);
@@ -55,6 +60,7 @@ export async function listLeagueSeasonYears(
     leagueId: string;
     membershipId: string | null;
     currentSeasonYear: number;
+    omitCurrentYear?: boolean;
   },
   db: SeasonYearDb = prisma,
 ): Promise<number[]> {
@@ -89,6 +95,7 @@ export async function listLeagueSeasonYears(
     membershipId: args.membershipId,
     participationYears: participations.map((row) => row.nflSeasonYear),
     bookYears: bookRows.map((row) => row.nflSeasonYear),
+    omitCurrentYear: args.omitCurrentYear,
   });
 }
 
@@ -111,14 +118,21 @@ export function parseSeasonYearSearchParam(raw: unknown): number | undefined {
   return n;
 }
 
-/** Missing, invalid, or unlisted years resolve to the current season year. */
+/**
+ * Missing, invalid, or unlisted years resolve to the current season year.
+ * Unaccepted returning members fall back to their most recent listed year.
+ */
 export function resolveLeagueSeasonYear(args: {
   requestedYear: number | undefined;
   years: readonly number[];
   currentSeasonYear: number;
+  fallbackToMostRecentListed?: boolean;
 }): number {
   if (args.requestedYear != null && args.years.includes(args.requestedYear)) {
     return args.requestedYear;
+  }
+  if (args.fallbackToMostRecentListed && args.years[0] != null) {
+    return args.years[0];
   }
   return args.currentSeasonYear;
 }

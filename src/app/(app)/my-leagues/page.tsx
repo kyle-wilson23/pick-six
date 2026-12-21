@@ -7,7 +7,11 @@ import { notFound } from "next/navigation";
 import { TestLeagueChip } from "@/components/league/TestLeagueChip";
 import { CreateLeagueLinkButton } from "@/components/leagues/create-league-link-button";
 import { auth } from "@/lib/auth";
-import { describeSeasonForParticipant, listJoinedLeaguesWithCurrentSeason } from "@/lib/league/list-joined-leagues";
+import { PAST_ONLY_JOINED_LEAGUE_COPY } from "@/lib/league/describe-season-for-participant";
+import {
+  describeSeasonForParticipant,
+  listJoinedLeaguesWithCurrentSeason,
+} from "@/lib/league/list-joined-leagues";
 import { getCurrentNflSeasonYear } from "@/lib/league/nfl-season";
 import { appContentWidthSx } from "@/theme/app-content-width";
 import { skipTargetMainSx } from "@/theme/focus-visible-ring";
@@ -65,7 +69,9 @@ export default async function MyLeaguesPage() {
                   Role: {row.role}
                 </Typography>
                 <Typography variant="body2" color="text.secondary">
-                  {describeSeasonForParticipant({ nflSeasonYear, season: row.season })}
+                  {row.inCurrentSeason
+                    ? describeSeasonForParticipant({ nflSeasonYear, season: row.season })
+                    : PAST_ONLY_JOINED_LEAGUE_COPY}
                 </Typography>
               </Stack>
             </Paper>

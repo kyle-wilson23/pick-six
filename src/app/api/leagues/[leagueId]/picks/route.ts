@@ -212,7 +212,8 @@ export async function POST(
   }
 
   const access = await loadLeagueAccess(session.user.id, leagueId);
-  const membership = access?.isParticipant ? access.membership : null;
+  const membership =
+    access?.isParticipant && access.hasCurrentSeasonParticipation ? access.membership : null;
 
   if (!membership) {
     logPickSubmitRejected({

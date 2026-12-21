@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 
-import { loadLeagueAccess, type LeagueAccess } from "@/lib/league/get-league-access";
+import {
+  hasCurrentSeasonLeagueAccess,
+  loadLeagueAccess,
+  type LeagueAccess,
+} from "@/lib/league/get-league-access";
 
 export function unauthenticatedJson(): NextResponse {
   return NextResponse.json(
@@ -24,7 +28,7 @@ export async function requireLeagueAdminAccess(
   leagueId: string,
 ): Promise<LeagueAccess | null> {
   const access = await loadLeagueAccess(userId, leagueId);
-  if (!access?.isAdmin) {
+  if (!access?.isAdmin || !hasCurrentSeasonLeagueAccess(access)) {
     return null;
   }
   return access;

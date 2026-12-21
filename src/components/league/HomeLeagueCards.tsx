@@ -11,7 +11,10 @@ import Link from "next/link";
 import { TestLeagueChip } from "@/components/league/TestLeagueChip";
 import type { AdministeredLeagueWithSeasonRow } from "@/lib/league/list-administered-leagues";
 import type { JoinedLeagueWithCurrentSeasonRow } from "@/lib/league/list-joined-leagues";
-import { describeSeasonForParticipant } from "@/lib/league/describe-season-for-participant";
+import {
+  describeSeasonForParticipant,
+  PAST_ONLY_JOINED_LEAGUE_COPY,
+} from "@/lib/league/describe-season-for-participant";
 
 const HOME_LIST_LIMIT = 3;
 
@@ -51,7 +54,9 @@ export function HomeJoinedLeaguesCard({ rows, nflSeasonYear }: HomeJoinedLeagues
                       Role: {row.role}
                     </Typography>
                     <Typography variant="body2" color="text.secondary">
-                      {describeSeasonForParticipant({ nflSeasonYear, season: row.season })}
+                      {row.inCurrentSeason
+                        ? describeSeasonForParticipant({ nflSeasonYear, season: row.season })
+                        : PAST_ONLY_JOINED_LEAGUE_COPY}
                     </Typography>
                   </Stack>
                 </Paper>

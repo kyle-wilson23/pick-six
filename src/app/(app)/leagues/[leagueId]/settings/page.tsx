@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { getLeagueAccess } from "@/lib/league/get-league-access";
+import { getLeagueAccess, hasCurrentSeasonLeagueAccess } from "@/lib/league/get-league-access";
 import { getCurrentNflSeasonYear } from "@/lib/league/nfl-season";
 import { resolveCurrentSeasonForLeague } from "@/lib/league/resolve-current-season";
 import { isSimulationComplete } from "@/lib/league/simulation-week";
@@ -51,7 +51,7 @@ export default async function LeagueSettingsPage({ params }: PageProps) {
   }
 
   const access = await getLeagueAccess(session.user.id, leagueId);
-  if (!access?.isAdmin) {
+  if (!access?.isAdmin || !hasCurrentSeasonLeagueAccess(access)) {
     notFound();
   }
 

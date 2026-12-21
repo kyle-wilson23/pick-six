@@ -7,7 +7,7 @@ import { LeagueResultsTable } from "@/components/results/LeagueResultsTable";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { LeagueMembershipRole } from "@prisma/client";
-import { getLeagueAccess } from "@/lib/league/get-league-access";
+import { getLeagueAccess, isPastOnlyLeagueReview } from "@/lib/league/get-league-access";
 import {
   getLeagueCurrentSeasonYear,
   listLeagueSeasonYears,
@@ -40,17 +40,26 @@ export default async function LeagueResultsPage({ params, searchParams }: PagePr
     notFound();
   }
 
+  const pastOnly = isPastOnlyLeagueReview(access);
+  const reviewMembershipId =
+    access.membership != null && (access.isParticipant || pastOnly)
+      ? access.membership.id
+      : null;
   const years = await listLeagueSeasonYears({
     leagueId,
-    membershipId:
-      access.isParticipant && access.membership != null ? access.membership.id : null,
+    membershipId: reviewMembershipId,
     currentSeasonYear,
+    omitCurrentYear: pastOnly,
   });
+  if (pastOnly && years.length === 0) {
+    notFound();
+  }
   const sp = await searchParams;
   const seasonYear = resolveLeagueSeasonYear({
     requestedYear: parseSeasonYearSearchParam(sp?.seasonYear),
     years,
     currentSeasonYear,
+    fallbackToMostRecentListed: pastOnly,
   });
 
   const history = await getLeaguePeerPickHistory(prisma, {

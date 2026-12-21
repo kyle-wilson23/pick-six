@@ -19,7 +19,10 @@ const getCurrentNflSeasonYear = vi.hoisted(() => vi.fn());
 const findUniqueMembership = vi.hoisted(() => vi.fn());
 const findUniqueUser = vi.hoisted(() => vi.fn());
 const findUniqueParticipation = vi.hoisted(() => vi.fn());
+const findFirstParticipation = vi.hoisted(() => vi.fn());
+const findFirstBookRow = vi.hoisted(() => vi.fn());
 const findManyParticipations = vi.hoisted(() => vi.fn());
+const findManyBookRows = vi.hoisted(() => vi.fn());
 const findUniqueLeague = vi.hoisted(() => vi.fn());
 const actualLoaders = vi.hoisted(() => ({
   loadLeagueAccess: null as ((userId: string, leagueId: string) => Promise<unknown>) | null,
@@ -54,7 +57,9 @@ vi.mock("@/lib/db", () => ({
     seasonParticipation: {
       findUnique: findUniqueParticipation,
       findMany: findManyParticipations,
+      findFirst: findFirstParticipation,
     },
+    bookRow: { findFirst: findFirstBookRow, findMany: findManyBookRows },
     league: { findUnique: findUniqueLeague },
   },
 }));
@@ -113,6 +118,7 @@ function leagueAccess(
     isSuperuser: extras?.isSuperuser ?? false,
     isAdmin,
     isParticipant: membership != null && !isAdmin,
+    hasCurrentSeasonParticipation: true,
   };
 }
 
@@ -661,6 +667,9 @@ describe("LeagueHomePage season participation", () => {
         return null;
       },
     );
+    findFirstParticipation.mockResolvedValue(null);
+    findFirstBookRow.mockResolvedValue(null);
+    findManyBookRows.mockResolvedValue([]);
     resolveGamesForLeague.mockResolvedValue([{ weekNumber: 18, status: "SCHEDULED" }]);
     getLeagueAccess.mockImplementation((userId: string, leagueId: string) => {
       if (!actualLoaders.loadLeagueAccess) {
@@ -704,7 +713,7 @@ describe("LeagueHomePage season participation", () => {
     expect(roster.compareDocumentPosition(name) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("throws not found for a member with no current-year row", async () => {
+  it("throws not found for a ghost membership with no participation and no book row", async () => {
     useRealLoaders([]);
     auth.mockResolvedValue({ user: { id: "user-alex" } });
     findUniqueMembership.mockResolvedValue({
@@ -716,8 +725,41 @@ describe("LeagueHomePage season participation", () => {
     });
     findUniqueUser.mockResolvedValue({ email: "alex@example.com" });
     findUniqueParticipation.mockResolvedValue(null);
+    findFirstParticipation.mockResolvedValue(null);
+    findFirstBookRow.mockResolvedValue(null);
 
     await expect(renderHome()).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+
+  it("opens a past-year returner and hides roster, renew banner, and Picks", async () => {
+    useRealLoaders([]);
+    auth.mockResolvedValue({ user: { id: "user-alex" } });
+    findUniqueMembership.mockResolvedValue({
+      id: "mem-alex",
+      role: "MEMBER",
+      userId: "user-alex",
+      leagueId: LEAGUE_ID,
+      league: leagueRow,
+    });
+    findUniqueUser.mockResolvedValue({ email: "alex@example.com" });
+    findUniqueParticipation.mockResolvedValue(null);
+    findFirstParticipation.mockResolvedValue({ id: "sp-2024" });
+    findManyParticipations.mockResolvedValue([{ nflSeasonYear: 2024 }]);
+    findManyBookRows.mockResolvedValue([]);
+
+    await renderHome();
+
+    expect(screen.getByRole("heading", { level: 1, name: "Sunday League" })).toBeTruthy();
+    expect(
+      screen.getByText("You have not joined this season. Use your invitation email to join."),
+    ).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Standings" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "My Picks" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Results" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Picks" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Roster" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Renew league" })).toBeNull();
+    expect(listLeagueRoster).not.toHaveBeenCalled();
   });
 
   it("shows the title for a superuser with no participation row and leaves them off the Roster", async () => {

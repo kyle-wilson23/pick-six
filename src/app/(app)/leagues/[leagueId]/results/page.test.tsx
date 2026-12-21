@@ -17,7 +17,12 @@ const participationFindMany = vi.hoisted(() => vi.fn());
 const bookRowFindMany = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/auth", () => ({ auth }));
-vi.mock("@/lib/league/get-league-access", () => ({ getLeagueAccess }));
+vi.mock("@/lib/league/get-league-access", async () => {
+  const mod = await vi.importActual<typeof import("@/lib/league/get-league-access")>(
+    "@/lib/league/get-league-access",
+  );
+  return { ...mod, getLeagueAccess };
+});
 vi.mock("@/lib/scoring/get-league-peer-pick-history", () => ({ getLeaguePeerPickHistory }));
 vi.mock("@/lib/db", () => ({
   prisma: {
@@ -127,6 +132,7 @@ function leagueAccess(extras?: {
   membership?: null;
   isSuperuser?: boolean;
   isTestLeague?: boolean;
+  hasCurrentSeasonParticipation?: boolean;
 }) {
   const membership =
     extras?.membership === null
@@ -152,6 +158,9 @@ function leagueAccess(extras?: {
     isSuperuser,
     isAdmin: isSuperuser,
     isParticipant: membership != null && !isSuperuser,
+    hasCurrentSeasonParticipation:
+      extras?.hasCurrentSeasonParticipation ??
+      ((membership != null && !isSuperuser) || isSuperuser),
   };
 }
 
@@ -159,6 +168,7 @@ function setup(args?: {
   membership?: null;
   isSuperuser?: boolean;
   isTestLeague?: boolean;
+  hasCurrentSeasonParticipation?: boolean;
   participationYears?: number[];
   bookYears?: number[];
   seasonYears?: number[];
@@ -170,6 +180,7 @@ function setup(args?: {
       membership: args?.membership,
       isSuperuser: args?.isSuperuser,
       isTestLeague: args?.isTestLeague,
+      hasCurrentSeasonParticipation: args?.hasCurrentSeasonParticipation,
     }),
   );
   const seasonYears = args?.seasonYears ?? [2024, 2026];
@@ -393,5 +404,73 @@ describe("LeagueResultsPage", () => {
     setup({ seasonYears: [] });
 
     await expect(renderResults()).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+
+  it("defaults a returning member to their most recent listed year and omits the new season", async () => {
+    setup({
+      hasCurrentSeasonParticipation: false,
+      participationYears: [2024],
+      bookYears: [2023],
+    });
+
+    await renderResults();
+
+    expect(screen.getByRole("combobox", { name: "Season" }).textContent).toContain("2024");
+    expect(getLeaguePeerPickHistory).toHaveBeenCalledWith(expect.anything(), {
+      leagueId: LEAGUE_ID,
+      nflSeasonYear: 2024,
+      callerRole: LeagueMembershipRole.MEMBER,
+      callerMembershipId: "mem-1",
+    });
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "Season" }));
+    const listbox = screen.getByRole("listbox");
+    expect(within(listbox).queryByRole("option", { name: "2026" })).toBeNull();
+    expect(within(listbox).getByRole("option", { name: "2024" })).toBeTruthy();
+  });
+
+  it("shows a returning member that year's results for a listed year they chose", async () => {
+    setup({
+      hasCurrentSeasonParticipation: false,
+      participationYears: [2024],
+      bookYears: [2023],
+    });
+
+    await renderResults("2024");
+
+    expect(screen.getByRole("combobox", { name: "Season" }).textContent).toContain("2024");
+    expect(getLeaguePeerPickHistory).toHaveBeenCalledWith(expect.anything(), {
+      leagueId: LEAGUE_ID,
+      nflSeasonYear: 2024,
+      callerRole: LeagueMembershipRole.MEMBER,
+      callerMembershipId: "mem-1",
+    });
+  });
+
+  it("404s a past-only member when the review year list is empty", async () => {
+    setup({
+      hasCurrentSeasonParticipation: false,
+      participationYears: [],
+      bookYears: [],
+    });
+
+    await expect(renderResults()).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+
+  it("falls a returning member back from the new season year", async () => {
+    setup({
+      hasCurrentSeasonParticipation: false,
+      participationYears: [2024],
+      bookYears: [],
+    });
+
+    await renderResults("2026");
+
+    expect(screen.getByRole("combobox", { name: "Season" }).textContent).toContain("2024");
+    expect(getLeaguePeerPickHistory).toHaveBeenCalledWith(expect.anything(), {
+      leagueId: LEAGUE_ID,
+      nflSeasonYear: 2024,
+      callerRole: LeagueMembershipRole.MEMBER,
+      callerMembershipId: "mem-1",
+    });
   });
 });

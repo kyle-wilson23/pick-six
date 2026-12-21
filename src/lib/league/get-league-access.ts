@@ -29,6 +29,11 @@ export type LeagueAccess = {
   isSuperuser: boolean;
   isAdmin: boolean;
   isParticipant: boolean;
+  /**
+   * True when a superuser is viewing, or the membership has a participation row for the
+   * league's greatest `Season.nflSeasonYear`. Role `isParticipant` is not enough for writes.
+   */
+  hasCurrentSeasonParticipation: boolean;
 };
 
 const leagueSelect = {
@@ -67,7 +72,50 @@ export function resolveLeagueAccess(args: {
     isSuperuser,
     isAdmin,
     isParticipant,
+    hasCurrentSeasonParticipation: isSuperuser || isParticipant,
   };
+}
+
+/** Returning member who can review earlier years and has not accepted the current season. */
+export function isPastOnlyLeagueReview(access: LeagueAccess): boolean {
+  return (
+    !access.isSuperuser &&
+    access.membership != null &&
+    !access.hasCurrentSeasonParticipation
+  );
+}
+
+/** Current-season pages, writes, and admin surfaces. Superuser stays open. */
+export function hasCurrentSeasonLeagueAccess(access: LeagueAccess): boolean {
+  return access.isSuperuser || access.hasCurrentSeasonParticipation;
+}
+
+async function membershipHasPastYearReview(args: {
+  leagueId: string;
+  membershipId: string;
+  currentSeasonYear: number;
+}): Promise<boolean> {
+  const earlierParticipation = await prisma.seasonParticipation.findFirst({
+    where: {
+      leagueMembershipId: args.membershipId,
+      nflSeasonYear: { lt: args.currentSeasonYear },
+    },
+    select: { id: true },
+  });
+  if (earlierParticipation) {
+    return true;
+  }
+  const bookRow = await prisma.bookRow.findFirst({
+    where: {
+      nflSeasonYear: { lt: args.currentSeasonYear },
+      leaguePerson: {
+        leagueId: args.leagueId,
+        leagueMembershipId: args.membershipId,
+      },
+    },
+    select: { id: true },
+  });
+  return bookRow != null;
 }
 
 export async function loadLeagueAccess(
@@ -99,6 +147,7 @@ export async function loadLeagueAccess(
       userId: membershipRow.userId,
       leagueId: membershipRow.leagueId,
     };
+    let hasCurrentSeasonParticipation = true;
     if (!isSuperuserEmail(user?.email, env)) {
       const currentSeason = await prisma.season.findFirst({
         where: { leagueId },
@@ -118,15 +167,24 @@ export async function loadLeagueAccess(
         select: { id: true },
       });
       if (!participation) {
-        return null;
+        const canReviewPastYears = await membershipHasPastYearReview({
+          leagueId,
+          membershipId: membership.id,
+          currentSeasonYear: currentSeason.nflSeasonYear,
+        });
+        if (!canReviewPastYears) {
+          return null;
+        }
+        hasCurrentSeasonParticipation = false;
       }
     }
-    return resolveLeagueAccess({
+    const access = resolveLeagueAccess({
       userEmail: user?.email,
       membership,
       league: membershipRow.league,
       env,
     });
+    return access ? { ...access, hasCurrentSeasonParticipation } : null;
   }
 
   if (!isSuperuserEmail(user?.email, env)) {
@@ -151,6 +209,7 @@ export async function loadLeagueAccess(
  * (layout + page both need the same `(userId, leagueId)` pair).
  *
  * Returns `null` when the league is missing, the user is neither a member nor the superuser,
- * or a non-superuser has no participation row for the league's greatest season year.
+ * a non-superuser league has no season, or a non-superuser membership has no current-year
+ * participation and no earlier participation or book row.
  */
 export const getLeagueAccess = cache(loadLeagueAccess);

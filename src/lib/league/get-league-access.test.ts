@@ -5,6 +5,8 @@ const findUniqueMembership = vi.hoisted(() => vi.fn());
 const findUniqueUser = vi.hoisted(() => vi.fn());
 const findFirstSeason = vi.hoisted(() => vi.fn());
 const findUniqueParticipation = vi.hoisted(() => vi.fn());
+const findFirstParticipation = vi.hoisted(() => vi.fn());
+const findFirstBookRow = vi.hoisted(() => vi.fn());
 const findUniqueLeague = vi.hoisted(() => vi.fn());
 const deleteMembership = vi.hoisted(() => vi.fn());
 
@@ -16,7 +18,11 @@ vi.mock("@/lib/db", () => ({
     },
     user: { findUnique: findUniqueUser },
     season: { findFirst: findFirstSeason },
-    seasonParticipation: { findUnique: findUniqueParticipation },
+    seasonParticipation: {
+      findUnique: findUniqueParticipation,
+      findFirst: findFirstParticipation,
+    },
+    bookRow: { findFirst: findFirstBookRow },
     league: { findUnique: findUniqueLeague },
   },
 }));
@@ -206,6 +212,8 @@ describe("loadLeagueAccess", () => {
       },
     );
     findUniqueLeague.mockResolvedValue(league);
+    findFirstParticipation.mockResolvedValue(null);
+    findFirstBookRow.mockResolvedValue(null);
   });
 
   it("opens a member who has a current-year row", async () => {
@@ -218,11 +226,71 @@ describe("loadLeagueAccess", () => {
       isSuperuser: false,
       isAdmin: false,
       isParticipant: true,
+      hasCurrentSeasonParticipation: true,
     });
     expect(deleteMembership).not.toHaveBeenCalled();
   });
 
-  it("returns null for a member with no current-year row and keeps the membership", async () => {
+  it("opens a member with an earlier participation year and no current-year row", async () => {
+    findUniqueMembership.mockResolvedValue({ ...memberMembership, league });
+    findUniqueParticipation.mockResolvedValue(null);
+    findFirstParticipation.mockResolvedValue({ id: "sp-2024" });
+
+    const access = await loadLeagueAccess("u-1", "lg-1", env);
+
+    expect(access).toMatchObject({
+      membership: { id: "mem-1" },
+      isSuperuser: false,
+      isAdmin: false,
+      isParticipant: true,
+      hasCurrentSeasonParticipation: false,
+    });
+    expect(findFirstBookRow).not.toHaveBeenCalled();
+    expect(deleteMembership).not.toHaveBeenCalled();
+  });
+
+  it("opens a member with a book row and no participation year", async () => {
+    findUniqueMembership.mockResolvedValue({ ...memberMembership, league });
+    findUniqueParticipation.mockResolvedValue(null);
+    findFirstParticipation.mockResolvedValue(null);
+    findFirstBookRow.mockResolvedValue({ id: "book-1" });
+
+    const access = await loadLeagueAccess("u-1", "lg-1", env);
+
+    expect(access).toMatchObject({
+      membership: { id: "mem-1" },
+      hasCurrentSeasonParticipation: false,
+    });
+    expect(findFirstBookRow).toHaveBeenCalledWith({
+      where: {
+        nflSeasonYear: { lt: 2025 },
+        leaguePerson: { leagueId: "lg-1", leagueMembershipId: "mem-1" },
+      },
+      select: { id: true },
+    });
+    expect(deleteMembership).not.toHaveBeenCalled();
+  });
+
+  it("returns null when the only book row is for the current season year", async () => {
+    findUniqueMembership.mockResolvedValue({ ...memberMembership, league });
+    findUniqueParticipation.mockResolvedValue(null);
+    findFirstParticipation.mockResolvedValue(null);
+    findFirstBookRow.mockImplementation(
+      async (args: { where?: { nflSeasonYear?: { lt?: number } } }) => {
+        if (args.where?.nflSeasonYear?.lt === 2025) {
+          return null;
+        }
+        return { id: "book-2025" };
+      },
+    );
+
+    const access = await loadLeagueAccess("u-1", "lg-1", env);
+
+    expect(access).toBeNull();
+    expect(deleteMembership).not.toHaveBeenCalled();
+  });
+
+  it("returns null for a ghost membership with no participation and no book row", async () => {
     findUniqueMembership.mockResolvedValue({ ...memberMembership, league });
     findUniqueParticipation.mockResolvedValue(null);
 
@@ -256,6 +324,7 @@ describe("loadLeagueAccess", () => {
       isSuperuser: true,
       isAdmin: true,
       isParticipant: false,
+      hasCurrentSeasonParticipation: true,
     });
     expect(findUniqueParticipation).not.toHaveBeenCalled();
   });

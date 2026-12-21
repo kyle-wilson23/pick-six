@@ -10,11 +10,15 @@ import { TestLeagueChip } from "@/components/league/TestLeagueChip";
 import { UserIdentityCell } from "@/components/user/UserIdentityCell";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { getLeagueAccess } from "@/lib/league/get-league-access";
+import { getLeagueAccess, isPastOnlyLeagueReview } from "@/lib/league/get-league-access";
 import { isLeagueSeasonOver } from "@/lib/league/is-league-season-over";
 import { describeSeasonForParticipant } from "@/lib/league/list-joined-leagues";
 import { listLeagueRoster } from "@/lib/league/list-league-roster";
 import { getCurrentNflSeasonYear } from "@/lib/league/nfl-season";
+import {
+  getLeagueCurrentSeasonYear,
+  listLeagueSeasonYears,
+} from "@/lib/league/resolve-league-season-year";
 import { resolveCurrentSeasonForLeague } from "@/lib/league/resolve-current-season";
 import { resolveGamesForLeague } from "@/lib/nfl/resolve-games-for-league";
 import { appContentWidthSx } from "@/theme/app-content-width";
@@ -37,6 +41,52 @@ export default async function LeagueHomePage({ params }: PageProps) {
   }
 
   const { league } = access;
+  const pastOnly = isPastOnlyLeagueReview(access);
+
+  if (pastOnly) {
+    const currentSeasonYear = await getLeagueCurrentSeasonYear(leagueId);
+    if (currentSeasonYear == null || access.membership == null) {
+      notFound();
+    }
+    const years = await listLeagueSeasonYears({
+      leagueId,
+      membershipId: access.membership.id,
+      currentSeasonYear,
+      omitCurrentYear: true,
+    });
+    if (years.length === 0) {
+      notFound();
+    }
+    return (
+      <Stack
+        component="main"
+        id="main-content"
+        tabIndex={-1}
+        spacing={3}
+        sx={{
+          ...skipTargetMainSx,
+          ...appContentWidthSx,
+          px: 2,
+          py: 4,
+        }}
+      >
+        <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+          <Typography variant="h4" component="h1">
+            {league.name}
+          </Typography>
+          {league.isTestLeague ? <TestLeagueChip size="medium" /> : null}
+        </Stack>
+
+        {league.isTestLeague ? <TestLeagueBanner /> : null}
+
+        <Typography variant="body1">
+          You have not joined this season. Use your invitation email to join.
+        </Typography>
+
+        <LeagueHubQuickActions leagueId={leagueId} pastOnly />
+      </Stack>
+    );
+  }
 
   const nflSeasonYear = getCurrentNflSeasonYear();
   const [seasonRow, latestSeason, roster] = await Promise.all([

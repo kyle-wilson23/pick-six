@@ -16,6 +16,7 @@ import { isSuperuserEmail } from "@/lib/auth/is-superuser";
 import { assertCookieSessionMutationOrigin } from "@/lib/cookie-session-mutation-csrf";
 import { prisma } from "@/lib/db";
 import { authorizeLeagueDelete } from "@/lib/league/delete-league-authorization";
+import { loadLeagueAccess } from "@/lib/league/get-league-access";
 import { handlePostTestLeagueDeleteFixtureCleanup } from "@/lib/nfl/cleanup-rehearsal-fixtures";
 
 export async function DELETE(
@@ -71,6 +72,16 @@ export async function DELETE(
       { error: { code: "FORBIDDEN", message: "Admin access required for this league" } },
       { status: 403 },
     );
+  }
+
+  if (!isSuperuserEmail(user?.email)) {
+    const access = await loadLeagueAccess(session.user.id, leagueId);
+    if (!access?.isAdmin || !access.hasCurrentSeasonParticipation) {
+      return NextResponse.json(
+        { error: { code: "FORBIDDEN", message: "Admin access required for this league" } },
+        { status: 403 },
+      );
+    }
   }
 
   // Narrowed by authorizeLeagueDelete → not league_not_found; TS does not track that.

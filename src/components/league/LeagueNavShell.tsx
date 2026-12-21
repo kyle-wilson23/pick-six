@@ -98,12 +98,14 @@ export function LeagueNavShell({
   // Only trust the path when context is still null — never override an explicit false.
   const pathLeagueTab =
     leagueId != null ? getActiveLeagueTab(pathname, leagueId) : null;
+  const isPastOnlyReview = league?.isPastOnlyReview === true;
   const isAdmin =
-    league?.isAdmin === true ||
-    (league == null &&
-      (pathLeagueTab === "admin" ||
-        pathLeagueTab === "invites" ||
-        pathLeagueTab === "settings"));
+    !isPastOnlyReview &&
+    (league?.isAdmin === true ||
+      (league == null &&
+        (pathLeagueTab === "admin" ||
+          pathLeagueTab === "invites" ||
+          pathLeagueTab === "settings")));
 
   const homeActive = isHomePath(pathname);
   // Invites (like admin/settings) is admin-only in nav; the page itself can still be
@@ -116,7 +118,7 @@ export function LeagueNavShell({
     pathLeagueTab != null && (isAdmin || !isAdminOnlyNavTab) ? pathLeagueTab : false;
   const activeTab = homeActive ? "home" : leagueActiveTab;
 
-  const leagueTabs = leagueId != null ? getLeagueNavTabs(isAdmin) : [];
+  const leagueTabs = leagueId != null ? getLeagueNavTabs(isAdmin, isPastOnlyReview) : [];
   const renderedTabKeys = new Set(["home", ...leagueTabs.map((tab) => tab.key)]);
   const tabsValue =
     typeof activeTab === "string" && renderedTabKeys.has(activeTab) ? activeTab : false;
@@ -263,6 +265,7 @@ export function LeagueNavShell({
           leagueId={leagueId}
           leagueActiveTab={leagueActiveTab}
           isAdmin={isAdmin}
+          isPastOnlyReview={isPastOnlyReview}
           onReportProblem={() => setReportOpen(true)}
         />
       </Portal>

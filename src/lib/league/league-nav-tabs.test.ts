@@ -35,6 +35,19 @@ describe("getLeagueNavTabs", () => {
       "settings",
     ]);
   });
+
+  it("lists only standings, history, and results for a past-only returning member", () => {
+    expect(getLeagueNavTabs(false, true).map((t) => t.key)).toEqual([
+      "standings",
+      "history",
+      "results",
+    ]);
+    expect(getLeagueNavTabs(true, true).map((t) => t.key)).toEqual([
+      "standings",
+      "history",
+      "results",
+    ]);
+  });
 });
 
 describe("getMobileBottomNavTabs", () => {
@@ -51,6 +64,11 @@ describe("getMobileBottomNavTabs", () => {
       "history",
       "results",
     ]);
+    expect(getMobileBottomNavTabs(false, true).map((t) => t.key)).toEqual([
+      "standings",
+      "history",
+      "results",
+    ]);
   });
 });
 
@@ -63,6 +81,8 @@ describe("getMobileMoreMenuTabs", () => {
       "invites",
       "settings",
     ]);
+    expect(getMobileMoreMenuTabs(false, true).map((t) => t.key)).toEqual([]);
+    expect(getMobileMoreMenuTabs(true, true).map((t) => t.key)).toEqual([]);
   });
 });
 

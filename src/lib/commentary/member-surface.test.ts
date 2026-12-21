@@ -38,6 +38,7 @@ describe("member surfaces", () => {
     expect(standings).toContain("getLeagueStandings");
     expect(standings).toContain("getBookYearStandings");
     expect(standings).not.toContain("getCurrentNflSeasonYear");
+    expect(standings).toContain("omitCurrentYear");
     expect(standings).not.toMatch(/runCommentary|loadCommentaryWeekView/);
 
     const history = readFileSync(
@@ -48,6 +49,7 @@ describe("member surfaces", () => {
     expect(history).toContain("getPersonalPickHistory");
     expect(history).toContain("getPersonalBookPickHistory");
     expect(history).not.toContain("getCurrentNflSeasonYear");
+    expect(history).toContain("reviewMembershipId");
     expect(history).not.toMatch(/runCommentary|loadCommentaryWeekView/);
 
     const results = readFileSync(
@@ -57,6 +59,7 @@ describe("member surfaces", () => {
     expect(results).toContain("getLeagueCurrentSeasonYear");
     expect(results).toContain("getLeaguePeerPickHistory");
     expect(results).not.toContain("getCurrentNflSeasonYear");
+    expect(results).toContain("omitCurrentYear");
     expect(results).not.toMatch(/bookRow|book_rows|BookRow/);
     expect(results).not.toMatch(/runCommentary|loadCommentaryWeekView/);
     const readers = [

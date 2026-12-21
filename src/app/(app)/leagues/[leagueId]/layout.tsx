@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 
 import { SyncAppNavLeague } from "@/components/layout/AppNavLeagueContext";
 import { auth } from "@/lib/auth";
-import { getLeagueAccess } from "@/lib/league/get-league-access";
+import { getLeagueAccess, isPastOnlyLeagueReview } from "@/lib/league/get-league-access";
 import { recordLeagueVisit } from "@/lib/league/record-league-visit";
 
 type LayoutProps = {
@@ -32,7 +32,8 @@ export default async function LeagueLayout({ children, params }: LayoutProps) {
         leagueId,
         leagueName: access.league.name,
         isTestLeague: access.league.isTestLeague,
-        isAdmin: access.isAdmin,
+        isAdmin: access.isAdmin && (access.isSuperuser || access.hasCurrentSeasonParticipation),
+        isPastOnlyReview: isPastOnlyLeagueReview(access),
       }}
     >
       {children}

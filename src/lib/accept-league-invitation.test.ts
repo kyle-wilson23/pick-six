@@ -21,6 +21,10 @@ vi.mock("@/lib/db", () => ({
     season: { findFirst: (args: unknown) => sharedDb.current!.season.findFirst(args) },
     seasonParticipation: {
       findUnique: (args: unknown) => sharedDb.current!.seasonParticipation.findUnique(args),
+      findFirst: (args: unknown) => sharedDb.current!.seasonParticipation.findFirst(args),
+    },
+    bookRow: {
+      findFirst: async () => null,
     },
   },
 }));
@@ -268,6 +272,19 @@ function renewedLeagueStore() {
           );
         },
       ),
+      findFirst: vi.fn(
+        async (args: {
+          where: { leagueMembershipId: string; nflSeasonYear: { lt: number } };
+        }) => {
+          return (
+            participations.find(
+              (row) =>
+                row.leagueMembershipId === args.where.leagueMembershipId &&
+                row.nflSeasonYear < args.where.nflSeasonYear.lt,
+            ) ?? null
+          );
+        },
+      ),
       upsert: vi.fn(
         async (args: {
           where: { leagueMembershipId_nflSeasonYear: Participation };
@@ -370,12 +387,17 @@ describe("acceptLeagueInvitation for a renewed league", () => {
     expect(source).not.toMatch(/ensureLeaguePersons/);
   });
 
-  it("hides the league from a returning member until they accept", async () => {
+  it("opens past-year review before accept and full membership after", async () => {
     vi.stubEnv("SUPERUSER_EMAIL", "ops@example.com");
     const env = { SUPERUSER_EMAIL: "ops@example.com" };
     const store = renewedLeagueStore();
 
-    expect(await loadLeagueAccess("user-1", "lg-1", env)).toBeNull();
+    expect(await loadLeagueAccess("user-1", "lg-1", env)).toMatchObject({
+      membership: { id: "mem-1", role: LeagueMembershipRole.MEMBER },
+      isParticipant: true,
+      isSuperuser: false,
+      hasCurrentSeasonParticipation: false,
+    });
     expect(
       await store.db.leagueMembership.findUnique({
         where: { userId_leagueId: { userId: "user-1", leagueId: "lg-1" } },
@@ -389,6 +411,7 @@ describe("acceptLeagueInvitation for a renewed league", () => {
       membership: { id: "mem-1", role: LeagueMembershipRole.MEMBER },
       isParticipant: true,
       isSuperuser: false,
+      hasCurrentSeasonParticipation: true,
     });
     expect(store.participations).toContainEqual({
       leagueMembershipId: "mem-1",

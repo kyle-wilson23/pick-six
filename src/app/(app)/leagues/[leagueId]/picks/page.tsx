@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { getLeagueAccess } from "@/lib/league/get-league-access";
+import { getLeagueAccess, hasCurrentSeasonLeagueAccess } from "@/lib/league/get-league-access";
 import { resolveCurrentSeasonForLeague } from "@/lib/league/resolve-current-season";
 import { buildLeaguePicksWeekView } from "@/lib/picks/build-league-picks-week-view";
 import type { BuildLeaguePicksWeekViewOutcome } from "@/lib/picks/build-league-picks-week-view";
@@ -37,7 +37,7 @@ export default async function LeaguePicksPage({ params, searchParams }: PageProp
   }
 
   const access = await getLeagueAccess(session.user.id, leagueId);
-  if (!access) {
+  if (!access || !hasCurrentSeasonLeagueAccess(access)) {
     notFound();
   }
 

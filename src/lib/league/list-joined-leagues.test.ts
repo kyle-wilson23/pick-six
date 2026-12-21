@@ -1,7 +1,20 @@
 import { LeagueMembershipRole } from "@prisma/client";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { mapMembershipsToJoinedRows } from "./list-joined-leagues";
+const findManyMemberships = vi.hoisted(() => vi.fn());
+const findManySeasons = vi.hoisted(() => vi.fn());
+
+vi.mock("@/lib/db", () => ({
+  prisma: {
+    leagueMembership: { findMany: findManyMemberships },
+    season: { findMany: findManySeasons },
+  },
+}));
+
+import {
+  listJoinedLeaguesWithCurrentSeason,
+  mapMembershipsToJoinedRows,
+} from "./list-joined-leagues";
 
 describe("mapMembershipsToJoinedRows", () => {
   const createdAt = new Date("2026-01-01T00:00:00.000Z");
@@ -90,5 +103,85 @@ describe("mapMembershipsToJoinedRows", () => {
       preSeasonInitializedAt: null,
       updatedAt,
     });
+  });
+});
+
+describe("listJoinedLeaguesWithCurrentSeason", () => {
+  const createdAt = new Date("2026-01-01T00:00:00.000Z");
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    findManySeasons.mockResolvedValue([{ leagueId: "lg-1", nflSeasonYear: 2026 }]);
+  });
+
+  function membership(args: {
+    participationYears: number[];
+    bookYears?: number[];
+  }) {
+    return {
+      role: LeagueMembershipRole.MEMBER,
+      lastVisitedAt: null,
+      leagueId: "lg-1",
+      league: {
+        id: "lg-1",
+        name: "Sunday League",
+        isTestLeague: false,
+        createdAt,
+        seasons: [],
+      },
+      seasonParticipations: args.participationYears.map((nflSeasonYear) => ({ nflSeasonYear })),
+      leaguePerson:
+        args.bookYears == null
+          ? null
+          : { bookRows: args.bookYears.map((nflSeasonYear) => ({ nflSeasonYear })) },
+    };
+  }
+
+  it("keeps a past-year returner and marks them out of the current season", async () => {
+    findManyMemberships.mockResolvedValue([membership({ participationYears: [2025] })]);
+
+    const rows = await listJoinedLeaguesWithCurrentSeason("user-1", 2026);
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      league: { id: "lg-1" },
+      inCurrentSeason: false,
+    });
+  });
+
+  it("keeps a book-only returner", async () => {
+    findManyMemberships.mockResolvedValue([
+      membership({ participationYears: [], bookYears: [2023] }),
+    ]);
+
+    const rows = await listJoinedLeaguesWithCurrentSeason("user-1", 2026);
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.inCurrentSeason).toBe(false);
+  });
+
+  it("omits a ghost membership with no participation and no book row", async () => {
+    findManyMemberships.mockResolvedValue([membership({ participationYears: [] })]);
+
+    await expect(listJoinedLeaguesWithCurrentSeason("user-1", 2026)).resolves.toEqual([]);
+  });
+
+  it("keeps a current-season participant", async () => {
+    findManyMemberships.mockResolvedValue([membership({ participationYears: [2026, 2025] })]);
+
+    const rows = await listJoinedLeaguesWithCurrentSeason("user-1", 2026);
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.inCurrentSeason).toBe(true);
+  });
+
+  it("marks current-season membership from the league greatest season year, not the clock year", async () => {
+    findManySeasons.mockResolvedValue([{ leagueId: "lg-1", nflSeasonYear: 2025 }]);
+    findManyMemberships.mockResolvedValue([membership({ participationYears: [2025] })]);
+
+    const rows = await listJoinedLeaguesWithCurrentSeason("user-1", 2026);
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.inCurrentSeason).toBe(true);
   });
 });

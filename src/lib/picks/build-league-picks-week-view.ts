@@ -73,6 +73,34 @@ export async function buildLeaguePicksWeekView(
     };
   }
 
+  if (!superuserViewer && membership) {
+    const currentSeason = await db.season.findFirst({
+      where: { leagueId },
+      orderBy: { nflSeasonYear: "desc" },
+      select: { nflSeasonYear: true },
+    });
+    const participation =
+      currentSeason == null
+        ? null
+        : await db.seasonParticipation.findUnique({
+            where: {
+              leagueMembershipId_nflSeasonYear: {
+                leagueMembershipId: membership.id,
+                nflSeasonYear: currentSeason.nflSeasonYear,
+              },
+            },
+            select: { id: true },
+          });
+    if (!participation) {
+      return {
+        ok: false,
+        status: 404,
+        code: "NOT_FOUND",
+        message: "League not found",
+      };
+    }
+  }
+
   const [season, leagueRow] = await Promise.all([
     resolveCurrentSeasonForLeague(db.season, leagueId),
     db.league.findUnique({

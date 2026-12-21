@@ -31,7 +31,7 @@ import {
   type AdminSubmissionStatusPayload,
 } from "@/lib/admin/build-submission-status";
 import { prisma } from "@/lib/db";
-import { getLeagueAccess } from "@/lib/league/get-league-access";
+import { getLeagueAccess, hasCurrentSeasonLeagueAccess } from "@/lib/league/get-league-access";
 import { listLeagueRoster } from "@/lib/league/list-league-roster";
 import { resolveCurrentSeasonForLeague } from "@/lib/league/resolve-current-season";
 import { logEvent } from "@/lib/logging/log-event";
@@ -50,7 +50,7 @@ export default async function LeagueAdminDashboardPage({ params }: PageProps) {
   }
 
   const access = await getLeagueAccess(session.user.id, leagueId);
-  if (!access?.isAdmin) {
+  if (!access?.isAdmin || !hasCurrentSeasonLeagueAccess(access)) {
     notFound();
   }
 

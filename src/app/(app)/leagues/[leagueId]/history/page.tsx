@@ -6,7 +6,7 @@ import { PickHistoryTable } from "@/components/history/PickHistoryTable";
 import { SeasonYearSelect } from "@/components/league/SeasonYearSelect";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { getLeagueAccess } from "@/lib/league/get-league-access";
+import { getLeagueAccess, isPastOnlyLeagueReview } from "@/lib/league/get-league-access";
 import {
   getLeagueCurrentSeasonYear,
   leagueHasSeasonYear,
@@ -15,7 +15,10 @@ import {
   resolveLeagueSeasonYear,
 } from "@/lib/league/resolve-league-season-year";
 import { getPersonalBookPickHistory } from "@/lib/scoring/get-personal-book-pick-history";
-import { getPersonalPickHistory } from "@/lib/scoring/get-personal-pick-history";
+import {
+  getPersonalPickHistory,
+  type PersonalPickHistory,
+} from "@/lib/scoring/get-personal-pick-history";
 import { appContentWidthSx } from "@/theme/app-content-width";
 import { skipTargetMainSx } from "@/theme/focus-visible-ring";
 
@@ -24,7 +27,7 @@ type PageProps = {
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
 };
 
-const EMPTY_HISTORY = {
+const EMPTY_HISTORY: PersonalPickHistory = {
   entries: [],
   totalPoints: 0,
   wins: 0,
@@ -49,32 +52,41 @@ export default async function LeagueHistoryPage({ params, searchParams }: PagePr
     notFound();
   }
 
+  const pastOnly = isPastOnlyLeagueReview(access);
+  const reviewMembershipId =
+    access.membership != null && (access.isParticipant || pastOnly)
+      ? access.membership.id
+      : null;
   const years = await listLeagueSeasonYears({
     leagueId,
-    membershipId:
-      access.isParticipant && access.membership != null ? access.membership.id : null,
+    membershipId: reviewMembershipId,
     currentSeasonYear,
+    omitCurrentYear: pastOnly,
   });
+  if (pastOnly && years.length === 0) {
+    notFound();
+  }
   const sp = await searchParams;
   const seasonYear = resolveLeagueSeasonYear({
     requestedYear: parseSeasonYearSearchParam(sp?.seasonYear),
     years,
     currentSeasonYear,
+    fallbackToMostRecentListed: pastOnly,
   });
 
   let history = EMPTY_HISTORY;
-  if (access.isParticipant && access.membership) {
+  if (reviewMembershipId) {
     const hasSeason = await leagueHasSeasonYear(leagueId, seasonYear);
     history = hasSeason
       ? await getPersonalPickHistory(prisma, {
           leagueId,
           nflSeasonYear: seasonYear,
-          membershipId: access.membership.id,
+          membershipId: reviewMembershipId,
         })
       : await getPersonalBookPickHistory(prisma, {
           leagueId,
           nflSeasonYear: seasonYear,
-          membershipId: access.membership.id,
+          membershipId: reviewMembershipId,
         });
   }
 

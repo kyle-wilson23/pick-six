@@ -55,6 +55,18 @@ describe("buildLeagueSeasonYearList", () => {
     ).toEqual([2026, 2024, 2022]);
   });
 
+  it("omits the current year for an unaccepted returning member", () => {
+    expect(
+      buildLeagueSeasonYearList({
+        currentSeasonYear: 2026,
+        membershipId: "mem-1",
+        participationYears: [2025, 2024],
+        bookYears: [2023],
+        omitCurrentYear: true,
+      }),
+    ).toEqual([2025, 2024, 2023]);
+  });
+
   it("lists only the current year for a superuser with no membership", () => {
     expect(
       buildLeagueSeasonYearList({
@@ -115,6 +127,34 @@ describe("resolveLeagueSeasonYear", () => {
         requestedYear: 2024,
         years,
         currentSeasonYear: 2026,
+      }),
+    ).toBe(2024);
+  });
+
+  it("defaults a returning member to their most recent listed year", () => {
+    const listed = [2024, 2023];
+    expect(
+      resolveLeagueSeasonYear({
+        requestedYear: undefined,
+        years: listed,
+        currentSeasonYear: 2026,
+        fallbackToMostRecentListed: true,
+      }),
+    ).toBe(2024);
+    expect(
+      resolveLeagueSeasonYear({
+        requestedYear: 2026,
+        years: listed,
+        currentSeasonYear: 2026,
+        fallbackToMostRecentListed: true,
+      }),
+    ).toBe(2024);
+    expect(
+      resolveLeagueSeasonYear({
+        requestedYear: 2025,
+        years: listed,
+        currentSeasonYear: 2026,
+        fallbackToMostRecentListed: true,
       }),
     ).toBe(2024);
   });
@@ -219,6 +259,29 @@ describe("listLeagueSeasonYears", () => {
         db,
       ),
     ).resolves.toEqual([2026, 2024]);
+  });
+
+  it("omits the current year when listing years for an unaccepted returning member", async () => {
+    const db = {
+      seasonParticipation: {
+        findMany: vi.fn().mockResolvedValue([{ nflSeasonYear: 2024 }]),
+      },
+      bookRow: {
+        findMany: vi.fn().mockResolvedValue([{ nflSeasonYear: 2023 }]),
+      },
+    } as unknown as PrismaClient;
+
+    await expect(
+      listLeagueSeasonYears(
+        {
+          leagueId: "lg-1",
+          membershipId: "mem-1",
+          currentSeasonYear: 2026,
+          omitCurrentYear: true,
+        },
+        db,
+      ),
+    ).resolves.toEqual([2024, 2023]);
   });
 
   it("does not query participation or book rows for a superuser with no membership", async () => {

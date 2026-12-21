@@ -7,7 +7,7 @@ import { TestLeagueBanner } from "@/components/league/TestLeagueBanner";
 import { StandingsTable } from "@/components/standings/StandingsTable";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { getLeagueAccess } from "@/lib/league/get-league-access";
+import { getLeagueAccess, isPastOnlyLeagueReview } from "@/lib/league/get-league-access";
 import {
   getLeagueCurrentSeasonYear,
   leagueHasSeasonYear,
@@ -43,16 +43,22 @@ export default async function LeagueStandingsPage({ params, searchParams }: Page
     notFound();
   }
 
+  const pastOnly = isPastOnlyLeagueReview(access);
   const years = await listLeagueSeasonYears({
     leagueId,
     membershipId: access.membership?.id ?? null,
     currentSeasonYear,
+    omitCurrentYear: pastOnly,
   });
+  if (pastOnly && years.length === 0) {
+    notFound();
+  }
   const sp = await searchParams;
   const seasonYear = resolveLeagueSeasonYear({
     requestedYear: parseSeasonYearSearchParam(sp?.seasonYear),
     years,
     currentSeasonYear,
+    fallbackToMostRecentListed: pastOnly,
   });
 
   const hasSeason = await leagueHasSeasonYear(leagueId, seasonYear);

@@ -16,6 +16,7 @@ type LeagueHubQuickActionsProps = {
    * Always `color="primary"` — this theme has no `palette.secondary`.
    */
   emphasis?: "primary" | "secondary";
+  pastOnly?: boolean;
 };
 
 const QUICK_ACTIONS = [
@@ -24,12 +25,20 @@ const QUICK_ACTIONS = [
   { label: "Results", hrefSuffix: "/results" },
 ] as const;
 
+const PAST_ONLY_ACTIONS = [
+  { label: "Standings", hrefSuffix: "/standings" },
+  { label: "My Picks", hrefSuffix: "/history" },
+  { label: "Results", hrefSuffix: "/results" },
+] as const;
+
 export function LeagueHubQuickActions({
   leagueId,
   seasonDescription,
   emphasis = "primary",
+  pastOnly = false,
 }: LeagueHubQuickActionsProps) {
   const shortcutVariant = emphasis === "secondary" ? "outlined" : "contained";
+  const actions = pastOnly ? PAST_ONLY_ACTIONS : QUICK_ACTIONS;
   return (
     <Paper
       variant="outlined"
@@ -65,7 +74,7 @@ export function LeagueHubQuickActions({
             spacing={1.5}
             sx={{ width: "100%" }}
           >
-            {QUICK_ACTIONS.map((action) => (
+            {actions.map((action) => (
               <Button
                 key={action.hrefSuffix}
                 variant={shortcutVariant}

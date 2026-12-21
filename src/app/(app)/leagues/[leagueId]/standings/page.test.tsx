@@ -17,7 +17,12 @@ const participationFindMany = vi.hoisted(() => vi.fn());
 const bookRowFindMany = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/auth", () => ({ auth }));
-vi.mock("@/lib/league/get-league-access", () => ({ getLeagueAccess }));
+vi.mock("@/lib/league/get-league-access", async () => {
+  const mod = await vi.importActual<typeof import("@/lib/league/get-league-access")>(
+    "@/lib/league/get-league-access",
+  );
+  return { ...mod, getLeagueAccess };
+});
 vi.mock("@/lib/scoring/get-league-standings", () => ({ getLeagueStandings }));
 vi.mock("@/lib/scoring/get-book-year-standings", () => ({ getBookYearStandings }));
 vi.mock("@/lib/db", () => ({
@@ -51,7 +56,11 @@ const currentStandings = [
   },
 ];
 
-function leagueAccess(extras?: { membership?: null; isSuperuser?: boolean }) {
+function leagueAccess(extras?: {
+  membership?: null;
+  isSuperuser?: boolean;
+  hasCurrentSeasonParticipation?: boolean;
+}) {
   const membership =
     extras?.membership === null
       ? null
@@ -75,19 +84,26 @@ function leagueAccess(extras?: { membership?: null; isSuperuser?: boolean }) {
     isSuperuser: extras?.isSuperuser ?? false,
     isAdmin: extras?.isSuperuser ?? false,
     isParticipant: membership != null,
+    hasCurrentSeasonParticipation:
+      extras?.hasCurrentSeasonParticipation ?? (membership != null || extras?.isSuperuser === true),
   };
 }
 
 function setup(args?: {
   membership?: null;
   isSuperuser?: boolean;
+  hasCurrentSeasonParticipation?: boolean;
   participationYears?: number[];
   bookYears?: number[];
   seasonYears?: number[];
 }) {
   auth.mockResolvedValue({ user: { id: "user-1" } });
   getLeagueAccess.mockResolvedValue(
-    leagueAccess({ membership: args?.membership, isSuperuser: args?.isSuperuser }),
+    leagueAccess({
+      membership: args?.membership,
+      isSuperuser: args?.isSuperuser,
+      hasCurrentSeasonParticipation: args?.hasCurrentSeasonParticipation,
+    }),
   );
   const seasonYears = args?.seasonYears ?? [2024, 2026];
   seasonFindFirst.mockImplementation(
@@ -277,5 +293,71 @@ describe("LeagueStandingsPage", () => {
     setup({ seasonYears: [] });
 
     await expect(renderStandings()).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+
+  it("defaults a returning member to their most recent listed year and omits the new season", async () => {
+    setup({
+      hasCurrentSeasonParticipation: false,
+      participationYears: [2024],
+      bookYears: [2023],
+    });
+
+    await renderStandings();
+
+    expect(screen.getByRole("combobox", { name: "Season" }).textContent).toContain("2024");
+    expect(getLeagueStandings).toHaveBeenCalledWith(expect.anything(), {
+      leagueId: LEAGUE_ID,
+      nflSeasonYear: 2024,
+    });
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "Season" }));
+    const listbox = screen.getByRole("listbox");
+    expect(within(listbox).queryByRole("option", { name: "2026" })).toBeNull();
+    expect(within(listbox).getByRole("option", { name: "2024" })).toBeTruthy();
+    expect(within(listbox).getByRole("option", { name: "2023" })).toBeTruthy();
+  });
+
+  it("shows a returning member the listed year they chose", async () => {
+    setup({
+      hasCurrentSeasonParticipation: false,
+      participationYears: [2024],
+      bookYears: [2023],
+    });
+
+    await renderStandings("2024");
+
+    expect(screen.getByRole("combobox", { name: "Season" }).textContent).toContain("2024");
+    expect(getLeagueStandings).toHaveBeenCalledWith(expect.anything(), {
+      leagueId: LEAGUE_ID,
+      nflSeasonYear: 2024,
+    });
+  });
+
+  it("404s a past-only member when the review year list is empty", async () => {
+    setup({
+      hasCurrentSeasonParticipation: false,
+      participationYears: [],
+      bookYears: [],
+    });
+
+    await expect(renderStandings()).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+
+  it("falls a returning member back from the new season or an unlisted year", async () => {
+    setup({
+      hasCurrentSeasonParticipation: false,
+      participationYears: [2024],
+      bookYears: [],
+    });
+
+    await renderStandings("2026");
+    expect(screen.getByRole("combobox", { name: "Season" }).textContent).toContain("2024");
+
+    cleanup();
+    await renderStandings("2025");
+    expect(screen.getByRole("combobox", { name: "Season" }).textContent).toContain("2024");
+    expect(getLeagueStandings).toHaveBeenCalledWith(expect.anything(), {
+      leagueId: LEAGUE_ID,
+      nflSeasonYear: 2024,
+    });
   });
 });

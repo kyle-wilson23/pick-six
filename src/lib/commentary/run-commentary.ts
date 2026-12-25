@@ -263,12 +263,14 @@ type CommentaryPassOutcome =
       stopReason: string;
       spend: Prisma.Decimal;
       sentences: string[];
+      callCount: number;
     }
   | {
       outcome: "completed";
       spend: Prisma.Decimal;
       sentences: string[];
       stopReason: string | null;
+      callCount: number;
     };
 
 export type CompletedCommentaryReplacement =
@@ -282,6 +284,7 @@ async function stopCommentaryPass(args: {
   passSpend: Prisma.Decimal;
   priorSpendUsd: Prisma.Decimal;
   sentences: string[];
+  callCount: number;
 }): Promise<CommentaryPassOutcome> {
   if (args.persistDuringPass) {
     await finishStopped(
@@ -296,6 +299,7 @@ async function stopCommentaryPass(args: {
     stopReason: args.stopReason,
     spend: args.passSpend,
     sentences: args.sentences,
+    callCount: args.callCount,
   };
 }
 
@@ -351,6 +355,13 @@ async function executeCommentaryPass(args: {
           kept: confirmed,
           dropped,
         }),
+        ...(args.config.reasoningEffort == null
+          ? {}
+          : {
+              providerOptions: {
+                openai: { reasoningEffort: args.config.reasoningEffort },
+              },
+            }),
       });
       const usage = pricedUsage(result.totalUsage);
       const nextSpend = addCallSpend(spend, usage, args.config);
@@ -381,6 +392,7 @@ async function executeCommentaryPass(args: {
           passSpend: spend,
           priorSpendUsd: args.priorSpendUsd,
           sentences: confirmed,
+          callCount,
         });
       }
       lines = output.lines;
@@ -406,6 +418,7 @@ async function executeCommentaryPass(args: {
         passSpend: spend,
         priorSpendUsd: args.priorSpendUsd,
         sentences: confirmed,
+        callCount,
       });
     }
 
@@ -466,6 +479,7 @@ async function executeCommentaryPass(args: {
         passSpend: spend,
         priorSpendUsd: args.priorSpendUsd,
         sentences: confirmed,
+        callCount,
       });
     }
 
@@ -495,6 +509,7 @@ async function executeCommentaryPass(args: {
         passSpend: spend,
         priorSpendUsd: args.priorSpendUsd,
         sentences: confirmed,
+        callCount,
       });
     }
     if (
@@ -517,9 +532,72 @@ async function executeCommentaryPass(args: {
         noProgressStreak,
         everyCallEmpty,
       }),
+      callCount,
     };
   }
-  return { outcome: "completed", spend, sentences: confirmed, stopReason: null };
+  return {
+    outcome: "completed",
+    spend,
+    sentences: confirmed,
+    stopReason: null,
+    callCount,
+  };
+}
+
+export type CommentaryComparisonPass = {
+  outcome: "completed" | "stopped";
+  sentences: string[];
+  stopReason: string | null;
+  spendUsd: string;
+  callCount: number;
+};
+
+/**
+ * Run one commentary pass against the live book without writing CommentaryRun.
+ * Used by the model comparison. Requires the league hold (`commentaryDebug`) to be on.
+ */
+export async function runCommentaryComparisonPass(
+  args: RunKey,
+): Promise<CommentaryComparisonPass> {
+  const config = readCommentaryConfig();
+  if (!config.callable) {
+    return {
+      outcome: "stopped",
+      sentences: [],
+      stopReason: config.stopReason,
+      spendUsd: "0",
+      callCount: 0,
+    };
+  }
+
+  const league = await prisma.league.findUnique({
+    where: { id: args.leagueId },
+    select: { commentaryWeeklyCeilingUsd: true, commentaryDebug: true },
+  });
+  if (!league) {
+    throw new Error("league not found");
+  }
+  if (!league.commentaryDebug) {
+    throw new Error("commentary comparison needs the league hold on");
+  }
+
+  const pass = await executeCommentaryPass({
+    runId: `comparison-${args.leagueId}-${args.nflSeasonYear}-${args.weekNumber}`,
+    leagueId: args.leagueId,
+    nflSeasonYear: args.nflSeasonYear,
+    weekNumber: args.weekNumber,
+    ceilingUsd: league.commentaryWeeklyCeilingUsd,
+    config,
+    persistDuringPass: false,
+    priorSpendUsd: new Prisma.Decimal(0),
+  });
+  return {
+    outcome: pass.outcome,
+    sentences: pass.sentences,
+    stopReason: pass.stopReason,
+    spendUsd: pass.spend.toString(),
+    callCount: pass.callCount,
+  };
 }
 
 export async function runCommentary(

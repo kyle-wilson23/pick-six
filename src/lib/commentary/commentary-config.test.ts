@@ -18,6 +18,7 @@ describe("readCommentaryConfig", () => {
     expect(config.modelId).toBe("test/model");
     expect(config.inputUsdPerMillion.equals("1.5")).toBe(true);
     expect(config.outputUsdPerMillion.equals("6")).toBe(true);
+    expect(config.reasoningEffort).toBeNull();
     expect(config).not.toHaveProperty("ceilingUsd");
     expect(COMMENTARY_CEILING_USD.equals(new Prisma.Decimal(1))).toBe(true);
     expect(config).not.toHaveProperty("apiKey");
@@ -63,5 +64,27 @@ describe("readCommentaryConfig", () => {
         COMMENTARY_INPUT_USD_PER_MILLION: "-1",
       }).callable,
     ).toBe(false);
+  });
+
+  it("reads a supported reasoning effort and rejects an unknown one", () => {
+    const config = readCommentaryConfig({
+      ...CALLABLE,
+      COMMENTARY_REASONING_EFFORT: " medium ",
+    });
+    expect(config.callable).toBe(true);
+    if (!config.callable) return;
+    expect(config.reasoningEffort).toBe("medium");
+    expect(
+      readCommentaryConfig({
+        ...CALLABLE,
+        COMMENTARY_REASONING_EFFORT: "none",
+      }),
+    ).toMatchObject({ callable: true, reasoningEffort: "none" });
+    expect(
+      readCommentaryConfig({
+        ...CALLABLE,
+        COMMENTARY_REASONING_EFFORT: "ultra",
+      }),
+    ).toEqual({ callable: false, stopReason: "invalid COMMENTARY_REASONING_EFFORT" });
   });
 });

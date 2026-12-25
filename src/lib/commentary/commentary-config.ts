@@ -9,6 +9,18 @@ const MODEL_ID = "COMMENTARY_MODEL_ID";
 const GATEWAY_KEY = "AI_GATEWAY_API_KEY";
 const INPUT_PRICE = "COMMENTARY_INPUT_USD_PER_MILLION";
 const OUTPUT_PRICE = "COMMENTARY_OUTPUT_USD_PER_MILLION";
+const REASONING_EFFORT = "COMMENTARY_REASONING_EFFORT";
+
+export const COMMENTARY_REASONING_EFFORTS = [
+  "none",
+  "low",
+  "medium",
+  "high",
+  "xhigh",
+  "max",
+] as const;
+
+export type CommentaryReasoningEffort = (typeof COMMENTARY_REASONING_EFFORTS)[number];
 
 export type CommentaryPrices = {
   inputUsdPerMillion: Prisma.Decimal;
@@ -19,11 +31,23 @@ export type CommentaryConfig =
   | ({
       callable: true;
       modelId: string;
+      reasoningEffort: CommentaryReasoningEffort | null;
     } & CommentaryPrices)
   | {
       callable: false;
       stopReason: string;
     };
+
+function parseReasoningEffort(
+  raw: string | undefined,
+): CommentaryReasoningEffort | null | "invalid" {
+  const trimmed = raw?.trim() ?? "";
+  if (trimmed === "") return null;
+  if ((COMMENTARY_REASONING_EFFORTS as readonly string[]).includes(trimmed)) {
+    return trimmed as CommentaryReasoningEffort;
+  }
+  return "invalid";
+}
 
 function parseUsdPerMillion(raw: string | undefined): Prisma.Decimal | null {
   if (raw == null) return null;
@@ -57,9 +81,14 @@ export function readCommentaryConfig(
   if (outputUsdPerMillion == null) {
     return { callable: false, stopReason: `missing or non-numeric ${OUTPUT_PRICE}` };
   }
+  const reasoningEffort = parseReasoningEffort(env[REASONING_EFFORT]);
+  if (reasoningEffort === "invalid") {
+    return { callable: false, stopReason: `invalid ${REASONING_EFFORT}` };
+  }
   return {
     callable: true,
     modelId,
+    reasoningEffort,
     inputUsdPerMillion,
     outputUsdPerMillion,
   };

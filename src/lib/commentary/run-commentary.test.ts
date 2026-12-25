@@ -63,7 +63,11 @@ vi.mock("@/lib/logging/log-event", () => ({
   logEvent: (...args: unknown[]) => mocks.logEvent(...args),
 }));
 
-import { replaceCompletedCommentary, runCommentary } from "./run-commentary";
+import {
+  replaceCompletedCommentary,
+  runCommentary,
+  runCommentaryComparisonPass,
+} from "./run-commentary";
 
 const LEAGUE_ID = "league-1";
 const YEAR = 2026;
@@ -145,6 +149,7 @@ describe("runCommentary", () => {
     vi.stubEnv("AI_GATEWAY_API_KEY", CALLABLE_ENV.AI_GATEWAY_API_KEY);
     vi.stubEnv("COMMENTARY_INPUT_USD_PER_MILLION", CALLABLE_ENV.COMMENTARY_INPUT_USD_PER_MILLION);
     vi.stubEnv("COMMENTARY_OUTPUT_USD_PER_MILLION", CALLABLE_ENV.COMMENTARY_OUTPUT_USD_PER_MILLION);
+    vi.stubEnv("COMMENTARY_REASONING_EFFORT", "");
     row = null;
     mocks.ensureLeaguePersons.mockResolvedValue(0);
     mocks.findMany.mockResolvedValue([]);
@@ -235,6 +240,7 @@ describe("runCommentary", () => {
     expect(result.sentences).not.toContain(digestYearSentence);
     expect(row?.sentences).not.toContain(digestYearSentence);
     const call = mocks.generateText.mock.calls[0][0];
+    expect(call.providerOptions).toBeUndefined();
     const prompt = call.prompt as string;
     expect(prompt).toContain(JSON.stringify(promptRows));
     expect(prompt).not.toContain('"year":2026');
@@ -1196,6 +1202,7 @@ describe("commentary pass stop and spend", () => {
     vi.stubEnv("AI_GATEWAY_API_KEY", CALLABLE_ENV.AI_GATEWAY_API_KEY);
     vi.stubEnv("COMMENTARY_INPUT_USD_PER_MILLION", CALLABLE_ENV.COMMENTARY_INPUT_USD_PER_MILLION);
     vi.stubEnv("COMMENTARY_OUTPUT_USD_PER_MILLION", CALLABLE_ENV.COMMENTARY_OUTPUT_USD_PER_MILLION);
+    vi.stubEnv("COMMENTARY_REASONING_EFFORT", "");
     row = null;
     mocks.ensureLeaguePersons.mockResolvedValue(0);
     mocks.findMany.mockResolvedValue([]);
@@ -1380,5 +1387,76 @@ describe("commentary pass stop and spend", () => {
         gatewayCost: 0.004,
       },
     });
+  });
+
+  it("passes OpenAI reasoning effort through provider options when it is set", async () => {
+    vi.stubEnv("COMMENTARY_REASONING_EFFORT", "medium");
+    mocks.generateText.mockResolvedValueOnce(
+      modelResult([line(view[0], "Alice took Buffalo for two.")], 1_000),
+    );
+
+    await runCommentary({
+      leagueId: LEAGUE_ID,
+      nflSeasonYear: YEAR,
+      weekNumber: WEEK,
+    });
+
+    expect(mocks.generateText).toHaveBeenCalledWith(
+      expect.objectContaining({
+        providerOptions: { openai: { reasoningEffort: "medium" } },
+      }),
+    );
+  });
+});
+
+describe("runCommentaryComparisonPass", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.leagueFindUnique.mockResolvedValue({
+      commentaryWeeklyCeilingUsd: new Prisma.Decimal(1),
+      commentaryDebug: true,
+    });
+    vi.stubEnv("COMMENTARY_MODEL_ID", CALLABLE_ENV.COMMENTARY_MODEL_ID);
+    vi.stubEnv("AI_GATEWAY_API_KEY", CALLABLE_ENV.AI_GATEWAY_API_KEY);
+    vi.stubEnv("COMMENTARY_INPUT_USD_PER_MILLION", CALLABLE_ENV.COMMENTARY_INPUT_USD_PER_MILLION);
+    vi.stubEnv("COMMENTARY_OUTPUT_USD_PER_MILLION", CALLABLE_ENV.COMMENTARY_OUTPUT_USD_PER_MILLION);
+    vi.stubEnv("COMMENTARY_REASONING_EFFORT", "");
+    mocks.findMany.mockResolvedValue([]);
+    mocks.loadCommentaryWeekView.mockResolvedValue(view);
+  });
+
+  it("runs the checker loop without writing a commentary row", async () => {
+    mocks.generateText.mockResolvedValue(
+      modelResult([line(view[0], "Alice took Buffalo for two.")], 1_000),
+    );
+
+    const result = await runCommentaryComparisonPass({
+      leagueId: LEAGUE_ID,
+      nflSeasonYear: YEAR,
+      weekNumber: WEEK,
+    });
+
+    expect(result.outcome).toBe("completed");
+    expect(result.sentences).toEqual(["Alice took Buffalo for two."]);
+    expect(result.callCount).toBeGreaterThan(0);
+    expect(mocks.create).not.toHaveBeenCalled();
+    expect(mocks.update).not.toHaveBeenCalled();
+    expect(mocks.ensureLeaguePersons).not.toHaveBeenCalled();
+  });
+
+  it("refuses to run when the league hold is off", async () => {
+    mocks.leagueFindUnique.mockResolvedValue({
+      commentaryWeeklyCeilingUsd: new Prisma.Decimal(1),
+      commentaryDebug: false,
+    });
+
+    await expect(
+      runCommentaryComparisonPass({
+        leagueId: LEAGUE_ID,
+        nflSeasonYear: YEAR,
+        weekNumber: WEEK,
+      }),
+    ).rejects.toThrow("commentary comparison needs the league hold on");
+    expect(mocks.generateText).not.toHaveBeenCalled();
   });
 });

@@ -739,6 +739,116 @@ describe("confirmCommentaryLines", () => {
     ).toEqual([across]);
   });
 
+  it("drops stored went-1-point lines, hyphenated wins, and unlisted verbs", () => {
+    const week16 =
+      "In 2021 week 16, Gordo went 1 point with the team KC, marking a notable week in that year.";
+    const week15 =
+      "In week 15 of 2021, Gordo went 1 point with the team MIA, marking a notable week in that year.";
+    const hyphenated = "Gordo had a one-point win with KC in 2021 week 16.";
+    const unlisted = "Gordo logged 1 point with KC in 2021 week 16.";
+    const scored =
+      "In 2021 week 14, Gordo scored 1 point with LAC, marking a notable week in that year.";
+    const kc16: CommentaryWeekViewRow = {
+      ...alice,
+      year: 2021,
+      week: 16,
+      points: 1,
+      teamAbbreviation: "KC",
+    };
+    const mia15: CommentaryWeekViewRow = {
+      ...alice,
+      year: 2021,
+      week: 15,
+      points: 1,
+      teamAbbreviation: "MIA",
+    };
+    const lac14: CommentaryWeekViewRow = {
+      ...alice,
+      year: 2021,
+      week: 14,
+      points: 1,
+      teamAbbreviation: "LAC",
+    };
+    expect(
+      confirmCommentaryLines(
+        [line({ sentence: week16, year: 2021, week: 16, points: 1, team: "KC" })],
+        [kc16],
+        digest,
+      ),
+    ).toEqual([]);
+    expect(
+      confirmCommentaryLines(
+        [line({ sentence: week15, year: 2021, week: 15, points: 1, team: "MIA" })],
+        [mia15],
+        digest,
+      ),
+    ).toEqual([]);
+    expect(
+      confirmCommentaryLines(
+        [line({ sentence: hyphenated, year: 2021, week: 16, points: 1, team: "KC" })],
+        [kc16],
+        digest,
+      ),
+    ).toEqual([]);
+    expect(
+      confirmCommentaryLines(
+        [line({ sentence: unlisted, year: 2021, week: 16, points: 1, team: "KC" })],
+        [kc16],
+        digest,
+      ),
+    ).toEqual([]);
+    expect(
+      confirmCommentaryLines(
+        [line({ sentence: scored, year: 2021, week: 14, points: 1, team: "LAC" })],
+        [lac14],
+        digest,
+      ),
+    ).toEqual([]);
+  });
+
+  it("keeps the matrix margin, two-year, and mixed 2-point sentences", () => {
+    const margin = "Kyle won 2021 by 1 point over Gordo.";
+    const twoYears = "Gordo scored 1 point on KC in 2022 week 8 and in 2024.";
+    const mixed = "Four players scored 2 points on KC, and one player scored 1 point, in week 14 of 2021.";
+    const y2021: CommentaryWeekViewRow = {
+      ...alice,
+      year: 2021,
+      week: 14,
+      points: 1,
+      teamAbbreviation: "KC",
+    };
+    const y2022: CommentaryWeekViewRow = {
+      ...alice,
+      year: 2022,
+      week: 8,
+      points: 1,
+      teamAbbreviation: "KC",
+    };
+    const y2024: CommentaryWeekViewRow = { ...y2022, year: 2024 };
+    const two: CommentaryWeekViewRow = { ...y2021, points: 2 };
+    expect(
+      confirmCommentaryLines(
+        [line({ sentence: margin, year: 2021, week: 14, points: 1, team: "KC" })],
+        [y2021],
+        digest,
+      ),
+    ).toEqual([margin]);
+    expect(
+      confirmCommentaryLines(
+        [line({ sentence: twoYears, year: 2022, week: 8, points: 1, team: "KC" })],
+        [y2022, y2024],
+        digest,
+      ),
+    ).toEqual([twoYears]);
+    expect(
+      confirmCommentaryLines(
+        [line({ sentence: mixed, year: 2021, week: 14, points: 2, team: "KC" })],
+        [two],
+        digest,
+      ),
+    ).toEqual([mixed]);
+  });
+
   it("keeps a 1-point crowd when the sentence is a wider claim", () => {
     const sentence = "2021 week 14 was the only week four players scored 1 point.";
     const past: CommentaryWeekViewRow = {

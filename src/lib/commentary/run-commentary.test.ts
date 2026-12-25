@@ -293,13 +293,16 @@ describe("runCommentary", () => {
     expect(prompt).not.toContain("playing for TEAM");
     expect(prompt).toContain('Write "1 point" or "2 points."');
     expect(prompt).toContain(
-      "1 point is the ordinary correct pick. A line whose news is that one or more people scored 1 point in one week is not a fact, whether the teams match or vary, and it does not fill the second line. Do not call that week notable. A streak, a season high or low, several people scoring 2 on the same team, the same person and week across years, and a week of misses still count.",
+      "1 point is the ordinary correct pick. A line whose news is a 1-point win in one week is not a fact, whether it is written as 1 point, 1 points, 1-point, 1-points, one point, one points, one-point, or one-points, whether the verb is scored, went, or another word, whether the teams match or vary, and it does not fill the second line. Do not call that week notable. A streak, a season high or low, several people scoring 2 on the same team, the same person and week across years, and a week of misses still count.",
     );
     expect(prompt).toContain(
       'Rejected: "In 2021 week 14, players like Gordo, Alex, Ben, Kevin, Kyle, and Jordan scored 1 point with various teams, marking a notable week in that year."',
     );
     expect(prompt).toContain(
       'Rejected: "In 2021 week 14, Gordo and Alex scored 1 point on LAC, marking a notable week in that year."',
+    );
+    expect(prompt).toContain(
+      'Rejected: "In 2021 week 16, Gordo went 1 point with the team KC, marking a notable week in that year."',
     );
     expect(prompt).toContain("different shapes");
     expect(prompt).not.toMatch(/this week only/i);

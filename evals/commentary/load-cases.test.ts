@@ -36,6 +36,7 @@ describe("loadCommentaryGoldenCases", () => {
         "lone-past-score",
         "model-quiet-week",
         "ordinary-one-point",
+        "ordinary-one-point-went",
         "padding",
         "playing-for",
         "quiet-week",

@@ -11,6 +11,7 @@ import loneCurrentSeason from "./cases/lone-current-season";
 import lonePastScore from "./cases/lone-past-score";
 import modelQuietWeek from "./cases/model-quiet-week";
 import ordinaryOnePoint from "./cases/ordinary-one-point";
+import ordinaryOnePointWent from "./cases/ordinary-one-point-went";
 import padding from "./cases/padding";
 import playingFor from "./cases/playing-for";
 import quietWeek from "./cases/quiet-week";
@@ -30,6 +31,7 @@ const failCases = [
   datedLoneScore,
   lonePastScore,
   ordinaryOnePoint,
+  ordinaryOnePointWent,
   playingFor,
 ];
 

@@ -76,11 +76,11 @@ function loneSingleResultTemplate(sentence: string): boolean {
 }
 
 function mentionsOrdinaryPoint(sentence: string): boolean {
-  return /\b1[\s-]?points?\b/i.test(sentence) || /\bone point\b/i.test(sentence);
+  return /\b(?:1|one)[\s-]?points?\b/i.test(sentence);
 }
 
 const SCORED_ONE_POINT =
-  /\b(?:scored|scores|scoring|earned|earns|earning|got|gets|took|takes|posted|collected|recorded|banked|notched|finished|won|wins|winning|picked|picks|picking|had|has|having)\b[^.!?]*?(?:\b1[\s-]?points?\b|\bone[\s-]point\b)/i;
+  /\b(?:scored|scores|scoring|earned|earns|earning|got|gets|took|takes|posted|collected|recorded|banked|notched|finished|won|wins|winning|picked|picks|picking|had|has|having|went|goes|going)\b[^.!?]*?(?:\b(?:1|one)[\s-]?points?\b)/i;
 
 function crowdOfPeople(sentence: string): boolean {
   if (/\b(?:players|people|player)\b/i.test(sentence)) return true;
@@ -101,7 +101,11 @@ function namesTwoWeeks(sentence: string): boolean {
 
 function ordinaryOnePointWeek(sentence: string): boolean {
   if (!mentionsOrdinaryPoint(sentence)) return false;
-  if (!SCORED_ONE_POINT.test(sentence) && !crowdOfPeople(sentence)) return false;
+  const ordinaryNews =
+    SCORED_ONE_POINT.test(sentence) ||
+    crowdOfPeople(sentence) ||
+    mentionsOrdinaryPoint(sentence);
+  if (!ordinaryNews) return false;
   if (WIDER_THAN_ONE_RESULT.test(sentence)) return false;
   if (SPAN_OR_EXTREME.test(sentence)) return false;
   if (OTHER_RESULT_OR_MARGIN.test(sentence)) return false;

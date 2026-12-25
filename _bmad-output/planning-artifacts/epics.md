@@ -629,7 +629,7 @@ So that the UI matches the UX spec’s visual hierarchy and feels familiar—wit
 
 ---
 
-### Story 3.9: NFL schedule provider — spike, choice, and `NflGame` sync
+### Story 3.9: NFL schedule provider spike and sync
 
 As the system,
 I want an **evaluated and implemented** path to **populate or refresh** regular-season **`NflGame`** rows from a **schedule-first** third-party API (not the odds-only feed),
@@ -650,7 +650,7 @@ So that we are not permanently dependent on **seed JSON** for matchups and kicko
 
 ---
 
-### Story 3.10: Kickoff-time weather forecast (upgrade from current conditions)
+### Story 3.10: Kickoff-time weather forecast
 
 As a **participant**,
 I want the weather badge on each matchup card to reflect **forecast conditions at kickoff time** rather than conditions at page-load time,
@@ -912,6 +912,21 @@ So that email → deadline → scoring cadence repeats (**FR60**, architecture c
 **When** cron fires (possibly daily dispatcher checking Eastern window on Hobby)
 **Then** handlers verify `CRON_SECRET` or platform signature; jobs are idempotent if run twice
 **And** critical failures surface to logs/alerts (**NFR46**)
+
+---
+
+### Story 6.6: UX spec comparison and alignment
+
+As a league participant and admin,
+I want the in-app UI to match the UX design specification's navigation, layout, and component patterns,
+So that the product feels cohesive on mobile and desktop and the Epic 3→5 retro commitment is closed.
+
+**Acceptance Criteria:**
+
+**Given** the UX design specification and the league routes
+**When** the viewport is 768px or wider
+**Then** a top app bar shows the league tabs, and below 768px the bottom tab bar shows them instead
+**And** the comparison matrix and the remaining criteria are recorded in `6-6-ux-spec-comparison-and-alignment.md`
 
 ---
 

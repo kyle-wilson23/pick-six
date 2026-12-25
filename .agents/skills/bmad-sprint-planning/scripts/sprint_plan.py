@@ -130,7 +130,17 @@ class JsonArgumentParser(argparse.ArgumentParser):
         sys.exit(2)
 
 
-def _slug(text, maxlen=60):
+# Long enough that a shipped story title is not cut into a new key. Story 2.7's
+# slug is 62 characters; a 60-character cut orphaned the done row on refresh.
+SLUG_MAXLEN = 120
+
+# Checklist rows this project tracks beside the epic list (pre-epic gates,
+# launch gates, pre-week items). They are not story headings, and a refresh
+# must keep them instead of treating them as renamed stories.
+PINNED_KEY_RE = re.compile(r"^(?:pre|post)-[a-z0-9-]+$")
+
+
+def _slug(text, maxlen=SLUG_MAXLEN):
     # Unicode-aware: a non-Latin title must keep its own characters in the key
     # rather than every such story collapsing onto one shared placeholder.
     slug = re.sub(r"[^\w]+", "-", str(text).lower(), flags=re.UNICODE).strip("-")
@@ -140,6 +150,11 @@ def _slug(text, maxlen=60):
         # the key deterministic and distinct instead of a bare "untitled".
         slug = hashlib.sha256(str(text).encode("utf-8")).hexdigest()[:8]
     return slug
+
+
+def _is_pinned_key(key):
+    """True for pre-/post- checklist rows, which are not epic, story, or retro keys."""
+    return PINNED_KEY_RE.match(str(key)) is not None and classify_key(str(key)) is None
 
 
 def classify_key(key):
@@ -257,8 +272,10 @@ def _merge_status(kind, computed, existing_raw, key, warnings, report):
 def build_status(entries, existing_data, stories_dir, warnings):
     """Return (development_status CommentedMap, merge report dict)."""
     existing_status = {}
+    existing_dev = None
     if existing_data is not None:
-        existing_status = dict(existing_data.get("development_status") or {})
+        existing_dev = existing_data.get("development_status")
+        existing_status = dict(existing_dev or {})
     report = {
         "new_entries": [],
         "preserved": 0,
@@ -289,17 +306,20 @@ def build_status(entries, existing_data, stories_dir, warnings):
         if kind == "story" and computed == "ready-for-dev" and existing_status.get(key) in (None, "backlog"):
             report["upgraded_from_disk"].append(key)
         dev[key] = merged
-        if kind == "epic" and not first_epic:
+        # An existing file already stores the blank line in the previous key's
+        # comment. Adding another one here doubles it on refresh.
+        if kind == "epic" and not first_epic and existing_dev is None:
             dev.yaml_set_comment_before_after_key(key, before="\n")
         if kind == "epic":
             first_epic = False
     computed_keys = {key for key, _, _ in entries}
     # Old statuses ride along so the LLM can transplant them after a rename —
-    # the values would otherwise be destroyed by the write.
+    # the values would otherwise be destroyed by the write. Pinned checklist
+    # rows are kept below, so they are not renames.
     report["dropped_orphans"] = [
         {"key": k, "status": existing_status[k]}
         for k in existing_status
-        if k not in computed_keys
+        if k not in computed_keys and not _is_pinned_key(k)
     ]
     report["in_sync"] = (
         not report["new_entries"]
@@ -309,6 +329,53 @@ def build_status(entries, existing_data, stories_dir, warnings):
         and report["changed"] == 0
     )
     return dev, report
+
+
+def _retain_pinned(dev, existing_dev, report):
+    """Keep pre-/post- checklist rows, in their original place, with their status.
+
+    These keys are not derived from epic headings. Dropping them on refresh
+    erases finished launch and pre-week work.
+    """
+    if not existing_dev:
+        return
+    original = [str(key) for key in existing_dev.keys()]
+    for key in original:
+        if not _is_pinned_key(key) or key in dev:
+            continue
+        status, was_legacy = _normalize(existing_dev[key])
+        if was_legacy:
+            report["legacy_mapped"].append({"key": key, "from": existing_dev[key], "to": status})
+        if status not in STORY_RANK:
+            report["dropped_orphans"].append({"key": key, "status": existing_dev[key]})
+            report["illegal"].append({"key": key, "status": existing_dev[key]})
+            continue
+        anchor = next((later for later in original[original.index(key) + 1:] if later in dev), None)
+        if anchor is None:
+            dev[key] = status
+        else:
+            dev.insert(list(dev).index(anchor), key, status)
+        report["preserved"] += 1
+
+
+def _copy_status_comments(src, dest):
+    """Carry inline notes on development_status keys across a refresh."""
+    if src is None or not hasattr(src, "ca"):
+        return
+    for key in dest:
+        token = src.ca.items.get(key)
+        if token:
+            dest.ca.items[key] = token
+
+
+def _recompute_in_sync(report):
+    report["in_sync"] = (
+        not report["new_entries"]
+        and not report["dropped_orphans"]
+        and not report["illegal"]
+        and not report["legacy_mapped"]
+        and report["changed"] == 0
+    )
 
 
 def _counts(dev):
@@ -363,7 +430,8 @@ def _parse_sets(pairs, valid_keys):
             _fail(f"--set expects key=status, got '{pair}'")
         if key not in valid_keys:
             _fail(f"--set key '{key}' is not in the generated plan", valid_keys=sorted(valid_keys))
-        kind, _ = classify_key(key)
+        parsed_kind = classify_key(key)
+        kind = "story" if parsed_kind is None and _is_pinned_key(key) else parsed_kind[0]
         if status not in RANKS[kind]:
             _fail(
                 f"--set status '{status}' is not legal for {kind} '{key}'",
@@ -384,6 +452,12 @@ def cmd_generate(args):
 
     merge_source = None if args.fresh else existing
     dev, report = build_status(entries, merge_source, args.stories_dir, warnings)
+    if existing is not None:
+        existing_dev = existing.get("development_status")
+        _retain_pinned(dev, existing_dev, report)
+        _recompute_in_sync(report)
+        if not args.fresh:
+            _copy_status_comments(existing_dev, dev)
 
     # Explicit, user-confirmed statuses (the fix flow). Applied last: repair is
     # the one path allowed to downgrade.
@@ -503,6 +577,13 @@ def cmd_status(args):
         key = str(key)
         parsed = classify_key(key)
         if parsed is None:
+            if _is_pinned_key(key):
+                status, was_legacy = _normalize(raw)
+                if was_legacy:
+                    legacy_mapped.append({"key": key, "from": raw, "to": status})
+                if status not in STORY_RANK:
+                    illegal.append({"key": key, "status": raw})
+                continue
             unrecognized.append({"key": key, "status": raw})
             continue
         kind, epic_num = parsed
@@ -629,6 +710,13 @@ def cmd_validate(args):
         elif dev:
             for key, raw in dev.items():
                 parsed = classify_key(str(key))
+                if parsed is None and _is_pinned_key(key):
+                    status, was_legacy = _normalize(raw)
+                    if was_legacy:
+                        legacy_mapped.append({"key": str(key), "from": raw, "to": status})
+                    if status not in STORY_RANK:
+                        problems.append(f"illegal pinned status {str(raw)!r} on '{key}'")
+                    continue
                 if parsed is None:
                     problems.append(f"unrecognized key '{key}' (expected epic-N, N-M-slug, or epic-N-retrospective)")
                     continue

@@ -17,6 +17,7 @@ export type AppNavLeagueState = {
   leagueName: string;
   isTestLeague: boolean;
   isAdmin: boolean;
+  isPastOnlyReview: boolean;
 };
 
 type AppNavLeagueContextValue = {
@@ -69,7 +70,14 @@ export function SyncAppNavLeague({ value, children }: SyncAppNavLeagueProps) {
   useLayoutEffect(() => {
     setLeague(value);
     return () => setLeague(null);
-  }, [value.leagueId, value.leagueName, value.isTestLeague, value.isAdmin, setLeague]);
+  }, [
+    value.leagueId,
+    value.leagueName,
+    value.isTestLeague,
+    value.isAdmin,
+    value.isPastOnlyReview,
+    setLeague,
+  ]);
 
   return <>{children}</>;
 }

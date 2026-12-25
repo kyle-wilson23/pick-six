@@ -63,7 +63,12 @@ export function buildLeagueTabHref(leagueId: string, hrefSuffix: string): string
   return `/leagues/${leagueId}${hrefSuffix}`;
 }
 
-export function getLeagueNavTabs(isAdmin: boolean): LeagueNavTab[] {
+const PAST_ONLY_TAB_KEYS = new Set(["standings", "history", "results"]);
+
+export function getLeagueNavTabs(isAdmin: boolean, pastOnly = false): LeagueNavTab[] {
+  if (pastOnly) {
+    return LEAGUE_PARTICIPANT_TABS.filter((tab) => PAST_ONLY_TAB_KEYS.has(tab.key));
+  }
   const tabs = isAdmin
     ? [
         ...LEAGUE_PARTICIPANT_TABS,
@@ -84,12 +89,12 @@ export const MOBILE_MORE_MENU_TAB_KEYS = new Set([
 ]);
 
 /** Primary mobile bottom nav tabs — overflow keys live in the More menu. */
-export function getMobileBottomNavTabs(isAdmin: boolean): LeagueNavTab[] {
-  return getLeagueNavTabs(isAdmin).filter((tab) => !MOBILE_MORE_MENU_TAB_KEYS.has(tab.key));
+export function getMobileBottomNavTabs(isAdmin: boolean, pastOnly = false): LeagueNavTab[] {
+  return getLeagueNavTabs(isAdmin, pastOnly).filter((tab) => !MOBILE_MORE_MENU_TAB_KEYS.has(tab.key));
 }
 
-export function getMobileMoreMenuTabs(isAdmin: boolean): LeagueNavTab[] {
-  return getLeagueNavTabs(isAdmin).filter((tab) => MOBILE_MORE_MENU_TAB_KEYS.has(tab.key));
+export function getMobileMoreMenuTabs(isAdmin: boolean, pastOnly = false): LeagueNavTab[] {
+  return getLeagueNavTabs(isAdmin, pastOnly).filter((tab) => MOBILE_MORE_MENU_TAB_KEYS.has(tab.key));
 }
 
 export function isMobileMoreMenuTab(tabKey: string): boolean {

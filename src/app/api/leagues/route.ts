@@ -11,6 +11,7 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
 import { auth } from "@/lib/auth";
+import { isSuperuserEmail } from "@/lib/auth/is-superuser";
 import { assertCookieSessionMutationOrigin } from "@/lib/cookie-session-mutation-csrf";
 import { prisma } from "@/lib/db";
 import { allowTestLeagues } from "@/lib/league/allow-test-leagues";
@@ -137,13 +138,25 @@ export async function POST(request: NextRequest) {
           simulationWeekCount: isTestLeague ? simulationWeekCount : null,
         },
       });
-      await tx.leagueMembership.create({
+      const membership = await tx.leagueMembership.create({
         data: {
           userId: session.user.id,
           leagueId: leagueRow.id,
           role: LeagueMembershipRole.ADMIN,
         },
       });
+      const creator = await tx.user.findUnique({
+        where: { id: session.user.id },
+        select: { email: true },
+      });
+      if (!isSuperuserEmail(creator?.email)) {
+        await tx.seasonParticipation.create({
+          data: {
+            leagueMembershipId: membership.id,
+            nflSeasonYear,
+          },
+        });
+      }
       return { league: leagueRow, season: seasonRow };
     });
 

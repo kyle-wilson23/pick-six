@@ -47,6 +47,7 @@ const RATE_LIMITED_POST_PATHS = new Set([
 ]);
 
 const LEAGUE_INVITATIONS_POST = /^\/api\/leagues\/[^/]+\/invitations\/?$/;
+const LEAGUE_RENEWAL_POST = /^\/api\/leagues\/[^/]+\/renewal\/?$/;
 const LEAGUE_PRE_SEASON_INIT_POST = /^\/api\/leagues\/[^/]+\/pre-season-init\/?$/;
 const LEAGUE_PICKS_POST = /^\/api\/leagues\/[^/]+\/picks\/?$/;
 /** `DELETE /api/leagues/[leagueId]` only — not `/api/leagues/x/invitations` or other subresources. */
@@ -62,6 +63,7 @@ function shouldRateLimitPost(pathname: string): boolean {
   }
   return (
     LEAGUE_INVITATIONS_POST.test(pathname) ||
+    LEAGUE_RENEWAL_POST.test(pathname) ||
     LEAGUE_PRE_SEASON_INIT_POST.test(pathname) ||
     LEAGUE_PICKS_POST.test(pathname)
   );

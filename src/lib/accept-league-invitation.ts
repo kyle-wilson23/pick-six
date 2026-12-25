@@ -3,6 +3,7 @@ import { LeagueMembershipRole } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { isInvitationUsable } from "@/lib/invitations";
 import { isSuperuserEmail } from "@/lib/auth/is-superuser";
+import { upsertCurrentYearParticipation } from "@/lib/league/upsert-current-year-participation";
 import { normalizeEmail } from "@/lib/normalize-email";
 
 export type AcceptLeagueInvitationResult = {
@@ -50,7 +51,7 @@ export async function acceptLeagueInvitation({
     }
 
     if (invitation.leagueId) {
-      await tx.leagueMembership.upsert({
+      const membership = await tx.leagueMembership.upsert({
         where: {
           userId_leagueId: { userId, leagueId: invitation.leagueId },
         },
@@ -60,6 +61,10 @@ export async function acceptLeagueInvitation({
           role: LeagueMembershipRole.MEMBER,
         },
         update: {},
+      });
+      await upsertCurrentYearParticipation(tx, {
+        leagueMembershipId: membership.id,
+        leagueId: invitation.leagueId,
       });
     }
 

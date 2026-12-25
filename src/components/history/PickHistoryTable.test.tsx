@@ -199,6 +199,32 @@ describe("PickHistoryTable", () => {
     expect(screen.getByText("KC")).toBeTruthy();
   });
 
+  it("still shows week, result, and points when the team is absent", () => {
+    renderTable(
+      history({
+        entries: [
+          entry({
+            nflWeekNumber: 7,
+            teamAbbreviation: null,
+            teamName: null,
+            outcome: "LOSS",
+            pointsEarned: 0,
+          }),
+        ],
+        totalPoints: 0,
+        wins: 0,
+        losses: 1,
+      }),
+    );
+
+    expect(screen.getByRole("table", { name: "My pick history" })).toBeTruthy();
+    expect(screen.getByText("7")).toBeTruthy();
+    expect(screen.getByText("LOSS")).toBeTruthy();
+    expect(screen.getByText("0")).toBeTruthy();
+    expect(screen.queryByText("KC")).toBeNull();
+    expect(screen.queryByTitle("KC Kansas City Chiefs")).toBeNull();
+  });
+
   it("shows empty-state copy and no table when there are no entries", () => {
     const { container } = renderTable(
       history({ entries: [], totalPoints: 0, wins: 0 }),

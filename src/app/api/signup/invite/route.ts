@@ -10,6 +10,7 @@ import {
   isInvitationUsable,
   SIGNUP_PASSWORD_POLICY_MESSAGE,
 } from "@/lib/invitations";
+import { upsertCurrentYearParticipation } from "@/lib/league/upsert-current-year-participation";
 import { normalizeEmail } from "@/lib/normalize-email";
 import { fullNameFromParts } from "@/lib/user-display-name";
 
@@ -82,7 +83,7 @@ export async function POST(request: Request) {
       });
 
       if (invitation.leagueId) {
-        await tx.leagueMembership.upsert({
+        const membership = await tx.leagueMembership.upsert({
           where: {
             userId_leagueId: { userId: user.id, leagueId: invitation.leagueId },
           },
@@ -92,6 +93,10 @@ export async function POST(request: Request) {
             role: LeagueMembershipRole.MEMBER,
           },
           update: {},
+        });
+        await upsertCurrentYearParticipation(tx, {
+          leagueMembershipId: membership.id,
+          leagueId: invitation.leagueId,
         });
       }
 

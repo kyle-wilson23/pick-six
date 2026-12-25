@@ -32,12 +32,29 @@ export function compareLeagueRosterMembers(
 }
 
 export async function listLeagueRoster(leagueId: string): Promise<LeagueRosterEntry[]> {
-  const memberships = await prisma.leagueMembership.findMany({
-    where: leaguePlayerMembershipWhere(leagueId),
-    include: { user: { select: { id: true, name: true, email: true, image: true } } },
+  const currentSeason = await prisma.season.findFirst({
+    where: { leagueId },
+    orderBy: { nflSeasonYear: "desc" },
+    select: { nflSeasonYear: true },
+  });
+  if (!currentSeason) {
+    return [];
+  }
+
+  const participations = await prisma.seasonParticipation.findMany({
+    where: {
+      nflSeasonYear: currentSeason.nflSeasonYear,
+      membership: leaguePlayerMembershipWhere(leagueId),
+    },
+    include: {
+      membership: {
+        include: { user: { select: { id: true, name: true, email: true, image: true } } },
+      },
+    },
   });
 
-  return [...memberships]
+  return participations
+    .map((row) => row.membership)
     .sort(compareLeagueRosterMembers)
     .map((m) => ({
       membershipId: m.id,

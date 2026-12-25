@@ -22,12 +22,11 @@ import {
 } from "@/lib/email/map-with-concurrency";
 import { sendInvitationEmail } from "@/lib/email/send-invitation-email";
 import { prisma } from "@/lib/db";
-import { hashInviteToken } from "@/lib/invitations";
+import { hashInviteToken, INVITATION_TTL_MS } from "@/lib/invitations";
 import { createInvitationsBodySchema } from "@/lib/league/create-invitations-body";
 import { forbiddenAdminJson, requireLeagueAdminAccess } from "@/lib/league/require-league-admin";
 
-/** TTL for new invitations (AC1). */
-export const INVITATION_TTL_MS = 14 * 24 * 60 * 60 * 1000;
+export { INVITATION_TTL_MS };
 
 /** Keep the isolate alive while Resend calls finish (Hobby ceiling). */
 export const maxDuration = 300;

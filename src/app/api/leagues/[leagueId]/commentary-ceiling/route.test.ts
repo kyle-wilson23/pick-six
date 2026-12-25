@@ -24,6 +24,12 @@ vi.mock("@/lib/db", () => ({
       findUnique: (...args: unknown[]) => mockLeagueFindUnique(...args),
       update: (...args: unknown[]) => mockLeagueUpdate(...args),
     },
+    season: {
+      findFirst: async () => ({ nflSeasonYear: 2025 }),
+    },
+    seasonParticipation: {
+      findUnique: async () => ({ id: "sp-1" }),
+    },
   },
 }));
 

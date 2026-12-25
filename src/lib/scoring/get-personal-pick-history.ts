@@ -4,8 +4,8 @@ export type PickHistoryOutcome = "WIN" | "LOSS" | "TIE" | "PENDING";
 
 export type PickHistoryEntry = {
   nflWeekNumber: number;
-  teamAbbreviation: string;
-  teamName: string;
+  teamAbbreviation: string | null;
+  teamName: string | null;
   antiJailedBonus: boolean;
   outcome: PickHistoryOutcome;
   pointsEarned: number | null;

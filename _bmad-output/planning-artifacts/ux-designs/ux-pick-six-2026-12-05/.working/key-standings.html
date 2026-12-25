@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Standings</title>
+<style>
+<!-- /* DESIGN.md Components year-control. EXPERIENCE.md CAP-3. */ -->
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  min-height: 100vh;
+  background: #121212;
+  color: rgba(255, 255, 255, 0.87);
+  font-family: Inter, system-ui, sans-serif;
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+.page {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 32px 16px;
+}
+.title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+h1 {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.year-field {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+.year-field label {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: rgba(255, 255, 255, 0.60);
+}
+.year-control {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 48px;
+  min-width: 112px;
+  padding: 0 16px;
+  background: #1E1E1E;
+  color: rgba(255, 255, 255, 0.87);
+  border: 1px solid #333333;
+  border-radius: 16px;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+.year-control::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid rgba(255, 255, 255, 0.87);
+  border-bottom: 2px solid rgba(255, 255, 255, 0.87);
+  transform: rotate(45deg) translateY(-2px);
+}
+.list {
+  background: #1E1E1E;
+  border-radius: 16px;
+}
+.list-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 48px;
+  margin: 0;
+  padding: 12px 16px;
+  border-bottom: 1px solid #333333;
+}
+.list-row span:last-child { font-variant-numeric: tabular-nums; }
+.loser {
+  margin: 0;
+  padding: 12px 16px;
+}
+</style>
+</head>
+<body>
+<main class="page">
+  <div class="title-row">
+    <h1>Standings</h1>
+    <div class="year-field">
+      <label id="season-label" for="year-control">Season</label>
+      <button id="year-control" type="button" class="year-control" aria-haspopup="listbox" aria-expanded="false">2026</button>
+    </div>
+  </div>
+  <div class="list">
+    <p class="list-row"><span>Mike</span><span>10-7</span></p>
+    <p class="list-row"><span>Sarah</span><span>12-5</span></p>
+    <p class="list-row"><span>Tom</span><span>4-13</span></p>
+    <p class="list-row"><span>Jessica</span><span>8-9</span></p>
+    <p class="loser">Biggest loser: Tom</p>
+  </div>
+</main>
+</body>
+</html>

@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>League settings</title>
+<style>
+<!-- /* DESIGN.md Components league-name-editor. EXPERIENCE.md CAP-4. */ -->
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  min-height: 100vh;
+  background: #121212;
+  color: rgba(255, 255, 255, 0.87);
+  font-family: Inter, system-ui, sans-serif;
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+.stack {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 32px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+.caption {
+  margin: 0 0 12px;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.4;
+  color: rgba(255, 255, 255, 0.60);
+}
+h1 {
+  margin: 0 0 24px;
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.field-label {
+  display: block;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: rgba(255, 255, 255, 0.60);
+}
+.value-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+.value { margin: 0; }
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 16px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.87);
+}
+.dialog-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 280px;
+  padding: 32px 16px;
+  border-radius: 16px;
+}
+.dialog-stage::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+  border-radius: 16px;
+}
+.dialog {
+  position: relative;
+  width: 100%;
+  max-width: 480px;
+  padding: 24px;
+  background: #2A2A2A;
+  border-radius: 16px;
+}
+.text-field {
+  display: block;
+  width: 100%;
+  height: 48px;
+  margin-top: 8px;
+  padding: 0 16px;
+  background: #1E1E1E;
+  color: rgba(255, 255, 255, 0.87);
+  border: 1px solid #333333;
+  border-radius: 16px;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  margin-top: 24px;
+}
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 48px;
+  padding: 0 24px;
+  border: 0;
+  border-radius: 16px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.btn-emerald {
+  min-width: 200px;
+  background: #2ECC71;
+  color: #FFFFFF;
+}
+.btn-text {
+  padding: 0 16px;
+  background: transparent;
+  color: #2ECC71;
+}
+</style>
+</head>
+<body>
+<div class="stack">
+  <section>
+    <p class="caption">League name at rest</p>
+    <main>
+      <h1>League settings</h1>
+      <p class="field-label">League name</p>
+      <div class="value-row">
+        <p class="value">Gridiron Gladiators</p>
+        <button type="button" class="icon-btn" aria-label="Edit league name">
+          <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="currentColor" d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/>
+          </svg>
+        </button>
+      </div>
+    </main>
+  </section>
+  <section>
+    <p class="caption">Edit league name</p>
+    <div class="dialog-stage">
+      <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="league-name-label">
+        <label class="field-label" id="league-name-label" for="league-name">League name</label>
+        <input class="text-field" id="league-name" type="text" value="Gridiron Gladiators" readonly>
+        <div class="actions">
+          <button type="button" class="btn btn-text">Cancel</button>
+          <button type="button" class="btn btn-emerald">Save</button>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+</body>
+</html>

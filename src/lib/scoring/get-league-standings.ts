@@ -34,7 +34,8 @@ export async function getLeagueStandings(
     }),
   ]);
 
-  const [games, memberships] = await Promise.all([
+  const playerWhere = leaguePlayerMembershipWhere(opts.leagueId);
+  const [games, participations] = await Promise.all([
     season && league
       ? resolveGamesForLeague(prisma, {
           leagueId: opts.leagueId,
@@ -42,24 +43,39 @@ export async function getLeagueStandings(
           isTestLeague: league.isTestLeague,
         })
       : Promise.resolve([]),
-    prisma.leagueMembership.findMany({
-      where: leaguePlayerMembershipWhere(opts.leagueId),
-      include: {
-        user: { select: { name: true, email: true, image: true } },
-        picks: season
-          ? {
-              where: { seasonId: season.id },
-              select: {
-                nflWeekNumber: true,
-                outcome: true,
-                pointsEarned: true,
-                scoredAt: true,
-              },
-            }
-          : false,
+    prisma.seasonParticipation.findMany({
+      where: {
+        nflSeasonYear: opts.nflSeasonYear,
+        membership: playerWhere,
       },
+      select: { leagueMembershipId: true },
     }),
   ]);
+
+  const membershipIds = participations.map((row) => row.leagueMembershipId);
+  const memberships =
+    membershipIds.length === 0
+      ? []
+      : await prisma.leagueMembership.findMany({
+          where: {
+            id: { in: membershipIds },
+            ...playerWhere,
+          },
+          include: {
+            user: { select: { name: true, email: true, image: true } },
+            picks: season
+              ? {
+                  where: { seasonId: season.id },
+                  select: {
+                    nflWeekNumber: true,
+                    outcome: true,
+                    pointsEarned: true,
+                    scoredAt: true,
+                  },
+                }
+              : false,
+          },
+        });
 
   const finalizedWeeks =
     season && league

@@ -50,6 +50,7 @@ type MobileBottomNavProps = {
   leagueId: string | null;
   leagueActiveTab: string | false;
   isAdmin: boolean;
+  isPastOnlyReview?: boolean;
   onReportProblem: () => void;
 };
 
@@ -58,6 +59,7 @@ export function MobileBottomNav({
   leagueId,
   leagueActiveTab,
   isAdmin,
+  isPastOnlyReview = false,
   onReportProblem,
 }: MobileBottomNavProps) {
   const theme = useTheme();
@@ -67,8 +69,8 @@ export function MobileBottomNav({
   const menuOpen = menuAnchor != null;
 
   const profileActive = pathname === "/profile" || pathname.startsWith("/profile/");
-  const leagueTabs = leagueId != null ? getMobileBottomNavTabs(isAdmin) : [];
-  const moreMenuTabs = leagueId != null ? getMobileMoreMenuTabs(isAdmin) : [];
+  const leagueTabs = leagueId != null ? getMobileBottomNavTabs(isAdmin, isPastOnlyReview) : [];
+  const moreMenuTabs = leagueId != null ? getMobileMoreMenuTabs(isAdmin, isPastOnlyReview) : [];
   const moreMenuActive =
     profileActive ||
     (typeof leagueActiveTab === "string" &&

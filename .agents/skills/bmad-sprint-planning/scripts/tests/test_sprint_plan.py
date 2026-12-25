@@ -520,5 +520,65 @@ def test_validate_missing_file_and_bad_yaml(tmp_path, capsys):
     assert result["valid"] is False and any("not a mapping" in p for p in result["problems"])
 
 
+def test_pinned_checklist_keys_stay_done_and_keep_their_notes(tmp_path, capsys):
+    existing = EXISTING.replace(
+        "  epic-1-retrospective: optional\n  9-9-ghost-story: done\n",
+        "  pre-epic-5-thursday-lockout-constant: done # must stay\n"
+        "  epic-1-retrospective: optional\n"
+        "  post-epic-9-production-smoke-test: done\n"
+        "  9-9-ghost-story: done\n",
+    )
+    status_file = run_generate(tmp_path, existing=existing)
+    result = out_json(capsys)
+    data = load(status_file)
+    dev = data["development_status"]
+    assert dev["pre-epic-5-thursday-lockout-constant"] == "done"
+    assert dev["post-epic-9-production-smoke-test"] == "done"
+    assert "9-9-ghost-story" not in dev
+    assert result["dropped_orphans"] == [{"key": "9-9-ghost-story", "status": "done"}]
+    text = status_file.read_text(encoding="utf-8")
+    assert "# must stay" in text
+    # Still sits with the work it gates, ahead of the next epic block.
+    assert text.index("pre-epic-5-thursday-lockout-constant") < text.index("epic-2:")
+
+
+def test_fresh_rebuild_still_keeps_pinned_keys(tmp_path, capsys):
+    existing = EXISTING.replace(
+        "  9-9-ghost-story: done\n",
+        "  pre-week-1-production-preflight: done\n",
+    )
+    status_file = run_generate(tmp_path, existing=existing, extra=("--fresh",))
+    out_json(capsys)
+    data = load(status_file)
+    assert data["development_status"]["pre-week-1-production-preflight"] == "done"
+    assert data["development_status"]["1-1-user-authentication"] == "backlog"
+
+
+def test_long_story_title_is_not_cut_into_a_new_key(tmp_path, capsys):
+    title = "First NFL competition week at league creation (mid-season start)"
+    epics = f"## Epic 2: League\n### Story 2.7: {title}\n"
+    status_file = run_generate(tmp_path, epics_text=epics)
+    result = out_json(capsys)
+    key = "2-7-first-nfl-competition-week-at-league-creation-mid-season-start"
+    assert key in load(status_file)["development_status"]
+    assert result["warnings"] == [] or not any("unparsed" in w for w in result["warnings"])
+
+
+def test_validate_accepts_pinned_keys_and_still_rejects_unknown_ones(tmp_path, capsys):
+    pinned = STATUS_FIXTURE.replace(
+        "epic-2-retrospective: optional",
+        "epic-2-retrospective: optional\n  pre-launch-guided-cutover-runbook: done",
+    )
+    result = run_validate(tmp_path, capsys, pinned)
+    assert result["valid"] is True and result["problems"] == []
+    broken = pinned.replace(
+        "pre-launch-guided-cutover-runbook: done",
+        "pre-launch-guided-cutover-runbook: done\n  weird-key: done",
+    )
+    result = run_validate(tmp_path, capsys, broken)
+    assert result["valid"] is False
+    assert any("unrecognized key 'weird-key'" in p for p in result["problems"])
+
+
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-q"]))

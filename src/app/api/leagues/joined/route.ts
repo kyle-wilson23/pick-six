@@ -16,6 +16,7 @@ function serializeJoinedLeagueRow(row: JoinedLeagueWithCurrentSeasonRow) {
     name: row.league.name,
     isTestLeague: row.league.isTestLeague,
     role: row.role,
+    inCurrentSeason: row.inCurrentSeason,
     createdAt: row.league.createdAt.toISOString(),
     currentSeason: row.season
       ? {

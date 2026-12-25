@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: '2026-04-11'
-last_updated: 11-23-2026 19:44 # epic 11 done: past seasons in the book
+last_updated: 12-21-2026 11:13 # epic 14 done: rename the league
 project: pick-six
 project_key: pick-six
 tracking_system: file-system
@@ -179,3 +179,24 @@ development_status:
   11-2-accept-a-mapped-season-into-the-book: done
   11-3-leave-a-missing-year-out: done
   epic-11-retrospective: optional
+
+  # Epic 12 — Renew this league for the new season (epics-league-renewal.md)
+  epic-12: done
+  12-1-show-the-off-season-banner: done
+  12-2-record-who-is-in-this-season: done
+  12-3-confirm-renewal-and-invite-the-ended-season: done
+  12-4-accept-the-invitation-into-the-new-season: done
+  epic-12-retrospective: optional
+
+  # Epic 13 — Review an earlier season (epics-league-renewal.md)
+  epic-13: done
+  13-1-review-an-earlier-year-on-standings: done
+  13-2-review-an-earlier-year-on-my-picks: done
+  13-3-review-an-earlier-year-on-results: done
+  13-4-let-a-returning-member-who-has-not-accepted-review-past-years: done # from 12.4 review; build after 13.1-13.3 (reuses the year control). Replaces 12.2/12.4 "cannot open the league": unaccepted member opens past years only (FR9); lists no longer 404
+  epic-13-retrospective: optional
+
+  # Epic 14 — Rename the league (epics-league-renewal.md)
+  epic-14: done
+  14-1-change-the-league-name: done
+  epic-14-retrospective: optional

@@ -7,6 +7,7 @@ import {
   formatCommentaryGrade,
   gradeCommentaryNote,
 } from "../evals/commentary/assertions";
+import type { CommentaryWeekViewRow } from "../src/lib/commentary/week-view";
 
 for (const file of [".env", ".env.local"]) {
   if (existsSync(file)) {
@@ -43,6 +44,7 @@ export function parseGradeArgs(argv: string[]): {
 export function gradeStoredCommentaryRun(
   run: StoredCommentaryRun,
   digest: { year: number; week: number },
+  book?: CommentaryWeekViewRow[],
 ): GradeStoredCommentaryResult {
   if (run == null) {
     return {
@@ -65,6 +67,7 @@ export function gradeStoredCommentaryRun(
   const grade = gradeCommentaryNote(run.sentences, {
     digestYear: digest.year,
     digestWeek: digest.week,
+    book,
   });
   if (!grade.ok) {
     return { ok: false, message: `fail: ${formatCommentaryGrade(grade)}` };
@@ -90,10 +93,31 @@ export async function loadStoredCommentaryRun(args: {
   });
 }
 
-async function main(): Promise<void> {
-  const parsed = parseGradeArgs(process.argv.slice(2));
+export async function loadStoredCommentaryBook(args: {
+  leagueId: string;
+  year: number;
+  week: number;
+}): Promise<CommentaryWeekViewRow[]> {
+  const { loadCommentaryWeekView } = await import("../src/lib/commentary/week-view");
+  return loadCommentaryWeekView({
+    leagueId: args.leagueId,
+    nflSeasonYear: args.year,
+    weekNumber: args.week,
+  });
+}
+
+/** Load the stored run and week-view book, then grade. This is the CLI path. */
+export async function gradeStoredCommentaryCli(
+  argv: string[],
+): Promise<GradeStoredCommentaryResult> {
+  const parsed = parseGradeArgs(argv);
   const run = await loadStoredCommentaryRun(parsed);
-  const result = gradeStoredCommentaryRun(run, { year: parsed.year, week: parsed.week });
+  const book = await loadStoredCommentaryBook(parsed);
+  return gradeStoredCommentaryRun(run, { year: parsed.year, week: parsed.week }, book);
+}
+
+async function main(): Promise<void> {
+  const result = await gradeStoredCommentaryCli(process.argv.slice(2));
   if (!result.ok) {
     console.error(result.message);
     process.exitCode = 1;

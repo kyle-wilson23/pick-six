@@ -15,6 +15,9 @@ export const COMMENTARY_FAILURE_MODES = [
   "lone-past-score",
   "ordinary-one-point",
   "playing-for",
+  "missing-year-to-date",
+  "year-to-date-not-first",
+  "same-week-skipped",
 ] as const;
 
 export type CommentaryFailureMode = (typeof COMMENTARY_FAILURE_MODES)[number];
@@ -50,8 +53,33 @@ const WIDER_THAN_ONE_RESULT = /\bin a row\b|\bstraight\b|\bhighest\b|\blowest\b|
 const SCORED_SINGLE_RESULT =
   /\bscored\s+\d+\s+points?\s+(?:on|with|using|by selecting|picked)\s+\S+\s+in\s+week\s+\d+\s+of\s+\d{4}\b/i;
 
+const TWO_POINT_WIN =
+  /\b(?:scored\s+a\s+)?(?:2[\s-]point|two-point)\s+win\b/i;
+
 const DATED_SINGLE_RESULT =
   /^(?:In\s+)?\d{4},?\s+week\s+\d+,?\s+[A-Z][\w'’.-]*(?:\s+[A-Z][\w'’.-]*){0,3}\s+scored\s+\d+\s+points?\s+(?:on|with|using|by selecting|picked)\s+[A-Za-z]+\.?$/;
+
+function severalPeopleOrCrowd(sentence: string): boolean {
+  if (/\b(?:players|people|player)\b/i.test(sentence)) return true;
+  if (/\b[A-Z][a-z]+,/.test(sentence)) return true;
+  return /\b[A-Z][\w'’.-]*\s+and\s+[A-Z]/.test(sentence);
+}
+
+function citedWeeks(sentence: string): number[] {
+  return [...sentence.matchAll(/\bweek\s+(\d+)\b/gi)].map((match) => Number(match[1]));
+}
+
+function namesOneWeekAndOneYear(sentence: string): boolean {
+  return new Set(citedWeeks(sentence)).size === 1 && new Set(citedYears(sentence)).size === 1;
+}
+
+function loneTwoPointWin(sentence: string): boolean {
+  if (WIDER_THAN_ONE_RESULT.test(sentence)) return false;
+  if (new Set(citedYears(sentence)).size >= 2) return false;
+  if (severalPeopleOrCrowd(sentence)) return false;
+  if (!namesOneWeekAndOneYear(sentence)) return false;
+  return TWO_POINT_WIN.test(sentence);
+}
 
 const PLAYING_FOR = /\b(?:playing|played|plays) for\b/i;
 
@@ -72,7 +100,112 @@ function loneSingleResultTemplate(sentence: string): boolean {
   if (new Set(citedYears(sentence)).size >= 2) return false;
   if (/\b(?:players|people)\b/i.test(sentence)) return false;
   if (DATED_SINGLE_RESULT.test(sentence.trim())) return true;
+  if (
+    TWO_POINT_WIN.test(sentence) &&
+    !severalPeopleOrCrowd(sentence) &&
+    namesOneWeekAndOneYear(sentence)
+  ) {
+    return true;
+  }
   return SCORED_SINGLE_RESULT.test(sentence);
+}
+
+function digestYearRowsThroughWeek(
+  book: CommentaryWeekViewRow[],
+  digestYear: number,
+  digestWeek: number,
+): boolean {
+  return book.some((row) => row.year === digestYear && row.week <= digestWeek);
+}
+
+function earlierYearOnView(onView: ReadonlySet<number>, digestYear: number): boolean {
+  for (const year of onView) {
+    if (year < digestYear) return true;
+  }
+  return false;
+}
+
+function earlierYearHasDigestWeek(
+  book: CommentaryWeekViewRow[],
+  digestYear: number,
+  digestWeek: number,
+): boolean {
+  return book.some((row) => row.year < digestYear && row.week === digestWeek);
+}
+
+function namesDigestWeekAsSpanEnd(sentence: string, digestWeek: number): boolean {
+  const week = String(digestWeek);
+  return (
+    new RegExp(`\\bthrough week ${week}\\b`, "i").test(sentence) ||
+    new RegExp(`\\bweeks 1 through ${week}\\b`, "i").test(sentence) ||
+    new RegExp(`\\bweek 1 to ${week}\\b`, "i").test(sentence)
+  );
+}
+
+function isYearToDateLine(
+  sentence: string,
+  onView: ReadonlySet<number>,
+  digestYear: number,
+  digestWeek: number,
+): boolean {
+  const years = citedYears(sentence);
+  if (!years.includes(digestYear)) return false;
+  if (!namesEarlierYear(years, onView, digestYear)) return false;
+  return namesDigestWeekAsSpanEnd(sentence, digestWeek);
+}
+
+function isSameWeekEarlierYearFact(
+  sentence: string,
+  onView: ReadonlySet<number>,
+  digestYear: number,
+  digestWeek: number,
+): boolean {
+  if (isYearToDateLine(sentence, onView, digestYear, digestWeek)) return false;
+  if (!namesEarlierYear(citedYears(sentence), onView, digestYear)) return false;
+  return new RegExp(`\\bweek\\s+${digestWeek}\\b`, "i").test(sentence);
+}
+
+function yearToDateFailures(
+  sentences: readonly string[],
+  context: CommentaryGradeContext,
+): CommentaryGradeFailure[] {
+  const { book, digestYear, digestWeek } = context;
+  if (book == null || digestYear == null || digestWeek == null) return [];
+  const onView = yearsOnView(book, digestYear, digestWeek);
+  if (onView == null) return [];
+  if (!digestYearRowsThroughWeek(book, digestYear, digestWeek)) return [];
+  if (!earlierYearOnView(onView, digestYear)) return [];
+
+  const failures: CommentaryGradeFailure[] = [];
+  const yearToDateIndex = sentences.findIndex((sentence) =>
+    isYearToDateLine(sentence, onView, digestYear, digestWeek),
+  );
+  if (yearToDateIndex === -1) {
+    failures.push({ mode: "missing-year-to-date", sentence: sentences[0] ?? null });
+    return failures;
+  }
+  if (yearToDateIndex !== 0) {
+    failures.push({
+      mode: "year-to-date-not-first",
+      sentence: sentences[yearToDateIndex] ?? null,
+    });
+  }
+  if (!earlierYearHasDigestWeek(book, digestYear, digestWeek)) return failures;
+
+  let sameWeekSeen = false;
+  for (let i = yearToDateIndex + 1; i < sentences.length; i += 1) {
+    const sentence = sentences[i] ?? "";
+    if (isYearToDateLine(sentence, onView, digestYear, digestWeek)) continue;
+    if (isSameWeekEarlierYearFact(sentence, onView, digestYear, digestWeek)) {
+      sameWeekSeen = true;
+      continue;
+    }
+    if (!sameWeekSeen) {
+      failures.push({ mode: "same-week-skipped", sentence });
+      break;
+    }
+  }
+  return failures;
 }
 
 function mentionsOrdinaryPoint(sentence: string): boolean {
@@ -224,6 +357,9 @@ export function gradeCommentaryNote(
     if (SCORED_SINGLE_RESULT.test(sentence) && new Set(citedYears(sentence)).size < 2) {
       failures.push({ mode: "lone-past-score", sentence });
     }
+    if (loneTwoPointWin(sentence)) {
+      failures.push({ mode: "lone-past-score", sentence });
+    }
     if (ordinaryOnePointWeek(sentence)) {
       failures.push({ mode: "ordinary-one-point", sentence });
     }
@@ -252,6 +388,8 @@ export function gradeCommentaryNote(
       }
     }
   }
+
+  failures.push(...yearToDateFailures(sentences, context));
 
   return { ok: failures.length === 0, failures };
 }

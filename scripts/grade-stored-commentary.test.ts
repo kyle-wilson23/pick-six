@@ -5,6 +5,7 @@ import { QUIET_WEEK_SENTENCE } from "@/lib/commentary/quiet-week";
 
 const findUnique = vi.fn();
 const generateText = vi.fn();
+const loadCommentaryWeekView = vi.fn();
 
 vi.mock("@/lib/db", () => ({
   prisma: {
@@ -13,6 +14,10 @@ vi.mock("@/lib/db", () => ({
     },
     $disconnect: vi.fn(),
   },
+}));
+
+vi.mock("../src/lib/commentary/week-view", () => ({
+  loadCommentaryWeekView: (...args: unknown[]) => loadCommentaryWeekView(...args),
 }));
 
 vi.mock("ai", async () => {
@@ -24,7 +29,9 @@ vi.mock("ai", async () => {
 });
 
 import {
+  gradeStoredCommentaryCli,
   gradeStoredCommentaryRun,
+  loadStoredCommentaryBook,
   loadStoredCommentaryRun,
 } from "./grade-stored-commentary";
 
@@ -117,5 +124,93 @@ describe("gradeStoredCommentaryRun", () => {
     );
     expect(result.ok).toBe(false);
     expect(result.message).toMatch(/lone-current-season/);
+  });
+
+  it("loads the week-view book so year-to-date checks can see digest-year rows", async () => {
+    const book = [
+      {
+        personId: "person-alice",
+        userDisplayName: "Alice",
+        year: 2026,
+        week: 4,
+        outcome: "WIN" as const,
+        points: 2,
+        teamAbbreviation: "BUF",
+      },
+      {
+        personId: "person-alice",
+        userDisplayName: "Alice",
+        year: 2024,
+        week: 4,
+        outcome: "WIN" as const,
+        points: 2,
+        teamAbbreviation: "BUF",
+      },
+    ];
+    loadCommentaryWeekView.mockResolvedValue(book);
+    const loaded = await loadStoredCommentaryBook({
+      leagueId: "league-1",
+      year: 2026,
+      week: 4,
+    });
+    expect(loadCommentaryWeekView).toHaveBeenCalledWith({
+      leagueId: "league-1",
+      nflSeasonYear: 2026,
+      weekNumber: 4,
+    });
+    const result = gradeStoredCommentaryRun(
+      {
+        status: CommentaryRunStatus.COMPLETED,
+        sentences: [
+          "Alice won 4 weeks in a row to open 2024, weeks 1 through 4. Week 4 was a 2-point win on BUF.",
+        ],
+      },
+      DIGEST,
+      loaded,
+    );
+    expect(result.ok).toBe(false);
+    expect(result.message).toMatch(/missing-year-to-date/);
+  });
+
+  it("grades through the CLI helper with the week-view book", async () => {
+    const book = [
+      {
+        personId: "person-alice",
+        userDisplayName: "Alice",
+        year: 2026,
+        week: 4,
+        outcome: "WIN" as const,
+        points: 2,
+        teamAbbreviation: "BUF",
+      },
+      {
+        personId: "person-alice",
+        userDisplayName: "Alice",
+        year: 2024,
+        week: 4,
+        outcome: "WIN" as const,
+        points: 2,
+        teamAbbreviation: "BUF",
+      },
+    ];
+    findUnique.mockResolvedValue({
+      status: CommentaryRunStatus.COMPLETED,
+      sentences: [
+        "Alice won 4 weeks in a row to open 2024, weeks 1 through 4. Week 4 was a 2-point win on BUF.",
+      ],
+    });
+    loadCommentaryWeekView.mockResolvedValue(book);
+    const result = await gradeStoredCommentaryCli([
+      "league-1",
+      "2026",
+      "4",
+    ]);
+    expect(loadCommentaryWeekView).toHaveBeenCalledWith({
+      leagueId: "league-1",
+      nflSeasonYear: 2026,
+      weekNumber: 4,
+    });
+    expect(result.ok).toBe(false);
+    expect(result.message).toMatch(/missing-year-to-date/);
   });
 });

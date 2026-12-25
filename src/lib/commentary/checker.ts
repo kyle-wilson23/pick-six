@@ -36,6 +36,10 @@ function citedYears(sentence: string): number[] {
 const SCORED_SINGLE_RESULT =
   /\bscored\s+\d+\s+points?\s+(?:on|with|using|by selecting|picked)\s+\S+\s+in\s+week\s+\d+\s+of\s+\d{4}\b/i;
 
+/** One person, one week, one year: "scored a 2-point win", "2 point win", "2-point win", "two-point win". */
+const TWO_POINT_WIN =
+  /\b(?:scored\s+a\s+)?(?:2[\s-]point|two-point)\s+win\b/i;
+
 /**
  * Year and week first, then one named person and one team, and nothing more:
  * "In 2022 week 10, Jack scored 2 points on WAS." The name is one capitalized run of
@@ -50,7 +54,110 @@ function loneSingleResultTemplate(sentence: string): boolean {
   if (new Set(citedYears(sentence)).size >= 2) return false;
   if (/\b(?:players|people)\b/i.test(sentence)) return false;
   if (DATED_SINGLE_RESULT.test(sentence.trim())) return true;
+  if (
+    TWO_POINT_WIN.test(sentence) &&
+    !severalPeopleOrCrowd(sentence) &&
+    namesOneWeekAndOneYear(sentence)
+  ) {
+    return true;
+  }
   return SCORED_SINGLE_RESULT.test(sentence);
+}
+
+function severalPeopleOrCrowd(sentence: string): boolean {
+  if (/\b(?:players|people|player)\b/i.test(sentence)) return true;
+  if (/\b[A-Z][a-z]+,/.test(sentence)) return true;
+  return /\b[A-Z][\w'’.-]*\s+and\s+[A-Z]/.test(sentence);
+}
+
+function citedWeeks(sentence: string): number[] {
+  return [...sentence.matchAll(/\bweek\s+(\d+)\b/gi)].map((match) => Number(match[1]));
+}
+
+function namesOneWeekAndOneYear(sentence: string): boolean {
+  return new Set(citedWeeks(sentence)).size === 1 && new Set(citedYears(sentence)).size === 1;
+}
+
+function digestYearRowsThroughWeek(
+  rows: CommentaryWeekViewRow[],
+  digest: { year: number; week: number },
+): boolean {
+  return rows.some((row) => row.year === digest.year && row.week <= digest.week);
+}
+
+function earlierYearOnView(yearsOnView: ReadonlySet<number>, digestYear: number): boolean {
+  for (const year of yearsOnView) {
+    if (year < digestYear) return true;
+  }
+  return false;
+}
+
+function earlierYearHasDigestWeek(
+  rows: CommentaryWeekViewRow[],
+  digest: { year: number; week: number },
+): boolean {
+  return rows.some((row) => row.year < digest.year && row.week === digest.week);
+}
+
+function namesDigestWeekAsSpanEnd(sentence: string, digestWeek: number): boolean {
+  const week = String(digestWeek);
+  return (
+    new RegExp(`\\bthrough week ${week}\\b`, "i").test(sentence) ||
+    new RegExp(`\\bweeks 1 through ${week}\\b`, "i").test(sentence) ||
+    new RegExp(`\\bweek 1 to ${week}\\b`, "i").test(sentence)
+  );
+}
+
+/** A span of more than one year that ends in the digest year through the digest week. */
+function isYearToDateLine(
+  sentence: string,
+  yearsOnView: ReadonlySet<number>,
+  digest: { year: number; week: number },
+): boolean {
+  const years = citedYears(sentence);
+  if (!years.includes(digest.year)) return false;
+  if (!namesEarlierYear(years, yearsOnView, digest.year)) return false;
+  return namesDigestWeekAsSpanEnd(sentence, digest.week);
+}
+
+/** Names the digest week and an earlier year, and is not the year-to-date span. */
+function isSameWeekEarlierYearFact(
+  sentence: string,
+  yearsOnView: ReadonlySet<number>,
+  digest: { year: number; week: number },
+): boolean {
+  if (isYearToDateLine(sentence, yearsOnView, digest)) return false;
+  if (!namesEarlierYear(citedYears(sentence), yearsOnView, digest.year)) return false;
+  return new RegExp(`\\bweek\\s+${digest.week}\\b`, "i").test(sentence);
+}
+
+function yearToDateGateOpen(
+  rows: CommentaryWeekViewRow[],
+  yearsOnView: ReadonlySet<number>,
+  digest: { year: number; week: number },
+): boolean {
+  return digestYearRowsThroughWeek(rows, digest) && earlierYearOnView(yearsOnView, digest.year);
+}
+
+function rankingBlocksLine(
+  sentence: string,
+  keptSentences: readonly string[],
+  rows: CommentaryWeekViewRow[],
+  yearsOnView: ReadonlySet<number>,
+  digest: { year: number; week: number },
+): boolean {
+  if (!yearToDateGateOpen(rows, yearsOnView, digest)) return false;
+  const yearToDateKept = keptSentences.some((kept) =>
+    isYearToDateLine(kept, yearsOnView, digest),
+  );
+  if (!yearToDateKept) return !isYearToDateLine(sentence, yearsOnView, digest);
+  if (!earlierYearHasDigestWeek(rows, digest)) return false;
+  const sameWeekKept = keptSentences.some((kept) =>
+    isSameWeekEarlierYearFact(kept, yearsOnView, digest),
+  );
+  if (sameWeekKept) return false;
+  if (isYearToDateLine(sentence, yearsOnView, digest)) return false;
+  return !isSameWeekEarlierYearFact(sentence, yearsOnView, digest);
 }
 
 function mentionsOrdinaryPoint(sentence: string): boolean {
@@ -199,6 +306,11 @@ export function confirmCommentaryLineRecords(
       continue;
     }
     if (keptLines.some((kept) => repeatsFact(kept, line))) continue;
+    const keptSentences = [
+      ...alreadyKept.map((kept) => kept.sentence),
+      ...confirmed.map((record) => record.sentence),
+    ];
+    if (rankingBlocksLine(rewritten, keptSentences, rows, yearsOnView, digest)) continue;
     confirmed.push({ sentence: rewritten, line });
     keptLines.push(line);
   }

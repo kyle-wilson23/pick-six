@@ -11,7 +11,7 @@
     "test:watch": "vitest",
     "eval:commentary": "vitest run --config vitest.evals.config.ts",
     "eval:commentary:fixture": "COMMENTARY_EVAL_MODE=fixture vitest run --config vitest.evals.config.ts",
-    "grade:commentary": "tsx scripts/grade-stored-commentary.ts",
+    "grade:commentary": "tsx --conditions=react-server scripts/grade-stored-commentary.ts",
     "db:generate": "node scripts/prisma-env.cjs generate",
     "db:migrate": "node scripts/prisma-env.cjs migrate dev",
     "db:migrate:deploy": "node scripts/prisma-env.cjs migrate deploy",

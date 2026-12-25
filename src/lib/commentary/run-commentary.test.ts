@@ -304,6 +304,9 @@ describe("runCommentary", () => {
     expect(prompt).toContain(
       'Rejected: "In 2021 week 16, Gordo went 1 point with the team KC, marking a notable week in that year."',
     );
+    expect(prompt).toContain(
+      'Rejected: "Colin scored a 2-point win on CLE in week 8 of 2024."',
+    );
     expect(prompt).toContain("different shapes");
     expect(prompt).not.toMatch(/this week only/i);
     expect(prompt).toContain("Alice");
@@ -375,13 +378,19 @@ describe("runCommentary", () => {
       points: 2,
       teamAbbreviation: "NE",
     };
+    const ytd = "Through week 4, 2026 sits beside 2024.";
     const span = "Across 2024 and 2026, Alice scored 2 points in week 4 on BUF.";
     const onlyCurrent = "Alice scored 2 points on BUF in week 4 of 2026.";
     const laterSpan = "Across 2024 and 2026, Alice scored 2 points in week 5 on NE.";
     mocks.loadCommentaryWeekView.mockResolvedValue([...view, throughWeek, afterWeek]);
     mocks.generateText.mockResolvedValueOnce(
       modelResult(
-        [line(throughWeek, span), line(throughWeek, onlyCurrent), line(afterWeek, laterSpan)],
+        [
+          line(view[0], ytd),
+          line(throughWeek, span),
+          line(throughWeek, onlyCurrent),
+          line(afterWeek, laterSpan),
+        ],
         1_000_000,
       ),
     );
@@ -398,8 +407,8 @@ describe("runCommentary", () => {
     expect(prompt).toContain(
       "First, write this before any other line when these rows include 2026: a year-to-date line is a span of more than one year that ends in 2026 through week 4 and names an earlier year in these rows. Do not stop that span at an earlier year.",
     );
-    expect(result.sentences).toEqual([span]);
-    expect(row?.sentences).toEqual([span]);
+    expect(result.sentences).toEqual([ytd, span]);
+    expect(row?.sentences).toEqual([ytd, span]);
   });
 
   it("completes on a gapped view and stores only the sentence that names years on it", async () => {

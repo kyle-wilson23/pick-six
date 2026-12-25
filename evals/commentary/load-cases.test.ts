@@ -34,6 +34,8 @@ describe("loadCommentaryGoldenCases", () => {
         "line-cap",
         "lone-current-season",
         "lone-past-score",
+        "lone-past-score-two-point-win",
+        "missing-year-to-date",
         "model-quiet-week",
         "ordinary-one-point",
         "ordinary-one-point-went",
@@ -41,7 +43,9 @@ describe("loadCommentaryGoldenCases", () => {
         "playing-for",
         "quiet-week",
         "repeated-fact",
+        "same-week-skipped",
         "unnamed-years",
+        "year-to-date-not-first",
       ].sort(),
     );
   });

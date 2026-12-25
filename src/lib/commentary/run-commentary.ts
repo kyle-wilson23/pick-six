@@ -136,6 +136,9 @@ const REJECTED_ONE_POINT_PAIR =
 const REJECTED_ONE_POINT_WENT =
   "In 2021 week 16, Gordo went 1 point with the team KC, marking a notable week in that year.";
 
+const REJECTED_TWO_POINT_WIN =
+  "Colin scored a 2-point win on CLE in week 8 of 2024.";
+
 function namedSentences(heading: string, sentences: readonly string[]): string {
   const lines = sentences
     .map((sentence) => sentence.replace(/\s+/g, " ").trim())
@@ -188,6 +191,7 @@ function commentaryPrompt(args: {
     `Rejected: "${REJECTED_ONE_POINT_CROWD}"`,
     `Rejected: "${REJECTED_ONE_POINT_PAIR}"`,
     `Rejected: "${REJECTED_ONE_POINT_WENT}"`,
+    `Rejected: "${REJECTED_TWO_POINT_WIN}"`,
     'Members make picks. They do not play for a team. Do not write "playing for," "played for," or "plays for." Name the team with "with," "using," "by selecting," "picked," or "on."',
     'Do not write "X won in YEAR week N on TEAM for P points."',
     namedSentences("Already said for this league:", args.alreadySaid),
